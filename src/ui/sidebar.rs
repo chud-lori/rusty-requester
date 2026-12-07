@@ -281,16 +281,16 @@ impl ApiClient {
                             ui.set_min_width(200.0);
                             if ui.button("Import collection file...").clicked() {
                                 action_import_file = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Paste cURL command...").clicked() {
                                 action_paste_curl = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Workspace Sync...").clicked() {
                                 action_open_sync = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         },
                     )
@@ -313,19 +313,19 @@ impl ApiClient {
                                 .clicked()
                             {
                                 action_export_json = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui
                                 .add_enabled(enabled, egui::Button::new("Export all as YAML..."))
                                 .clicked()
                             {
                                 action_export_yaml = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Workspace Sync...").clicked() {
                                 action_open_sync = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         },
                     );
@@ -933,16 +933,16 @@ impl ApiClient {
                             self.rename_request_text = req_name_for_menu.clone();
                             self.request_rename_focus_pending = true;
                             self.rename_in_tab = false;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if menu_item(ui, egui_phosphor::regular::COPY, "Duplicate").clicked() {
                             to_duplicate = Some(req_id_for_menu.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if menu_item_danger(ui, egui_phosphor::regular::TRASH, "Delete").clicked() {
                             to_delete = Some(req_id_for_menu.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 }
@@ -1164,16 +1164,19 @@ impl ApiClient {
 
             let popup_id = ui.id().with(("folder_menu", &folder_id));
             if dots_resp.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(popup_id));
+                egui::Popup::toggle_id(ui.ctx(), popup_id);
             }
             let mut open_overview = false;
             let mut open_collection_settings = false;
-            egui::popup::popup_below_widget(
-                ui,
-                popup_id,
-                &dots_resp,
-                egui::PopupCloseBehavior::CloseOnClick,
-                |ui| {
+            egui::Popup::from_response(&dots_resp)
+                .layout(egui::Layout::top_down_justified(egui::Align::LEFT))
+                .open_memory(None)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                .id(popup_id)
+                .align(egui::RectAlign::BOTTOM_START)
+                .width(dots_resp.rect.width())
+                .show(|ui| {
+                    ui.set_min_width(ui.available_width());
                     ui.set_min_width(180.0);
                     if menu_item(ui, egui_phosphor::regular::INFO, "Open overview").clicked() {
                         open_overview = true;
@@ -1218,27 +1221,26 @@ impl ApiClient {
                     {
                         delete_folder = true;
                     }
-                },
-            );
+                });
 
             // Keep the right-click context menu in sync.
             header_response.header_response.context_menu(|ui| {
                 ui.set_min_width(180.0);
                 if menu_item(ui, egui_phosphor::regular::INFO, "Open overview").clicked() {
                     open_overview = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if depth == 0
                     && menu_item(ui, egui_phosphor::regular::GEAR, "Collection settings...")
                         .clicked()
                 {
                     open_collection_settings = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item(ui, egui_phosphor::regular::PLUS, "Add request").clicked() {
                     action_add_request = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if menu_item(
                     ui,
@@ -1252,16 +1254,16 @@ impl ApiClient {
                 .clicked()
                 {
                     add_subfolder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item(ui, egui_phosphor::regular::PENCIL_SIMPLE, "Rename").clicked() {
                     start_rename = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if menu_item(ui, egui_phosphor::regular::COPY, "Duplicate").clicked() {
                     duplicate_folder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item_danger(
@@ -1272,7 +1274,7 @@ impl ApiClient {
                 .clicked()
                 {
                     delete_folder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
 

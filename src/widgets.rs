@@ -1002,35 +1002,35 @@ pub fn render_single_tab(
         if is_draft {
             if ui.button("Save to folder...").clicked() {
                 action = TabAction::SaveDraft;
-                ui.close_menu();
+                ui.close();
             }
             ui.separator();
         }
         if ui.button("Duplicate tab").clicked() {
             action = TabAction::Duplicate;
-            ui.close_menu();
+            ui.close();
         }
         let pin_label = if is_pinned { "Unpin tab" } else { "Pin tab" };
         if ui.button(pin_label).clicked() {
             action = TabAction::TogglePin;
-            ui.close_menu();
+            ui.close();
         }
         ui.separator();
         if ui.button("Close").clicked() {
             action = TabAction::Close;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Close others").clicked() {
             action = TabAction::CloseOthers;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Close all").clicked() {
             action = TabAction::CloseAll;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Rename").clicked() {
             action = TabAction::StartRename;
-            ui.close_menu();
+            ui.close();
         }
     });
 
@@ -1195,7 +1195,7 @@ pub fn link_aware_text(
         return resp;
     };
     let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
-    let char_idx = cursor.ccursor.index;
+    let char_idx = cursor.index;
     let Some(byte_idx) = text.char_indices().nth(char_idx).map(|(i, _)| i) else {
         return resp;
     };
@@ -1205,10 +1205,10 @@ pub fn link_aware_text(
     let char_of = |b: usize| text[..b].chars().count();
     let a = output
         .galley
-        .pos_from_ccursor(egui::text::CCursor::new(char_of(range.start)));
+        .pos_from_cursor(egui::text::CCursor::new(char_of(range.start)));
     let b = output
         .galley
-        .pos_from_ccursor(egui::text::CCursor::new(char_of(range.end)));
+        .pos_from_cursor(egui::text::CCursor::new(char_of(range.end)));
     if (a.bottom() - b.bottom()).abs() < 1.0 {
         let y = output.galley_pos.y + a.bottom() - 1.0;
         ui.painter().line_segment(
@@ -1510,7 +1510,7 @@ fn attach_path_menu(resp: &egui::Response, path: &str) {
     resp.context_menu(|ui| {
         if ui.button(&label).clicked() {
             ui.ctx().copy_text(path.clone());
-            ui.close_menu();
+            ui.close();
         }
     });
 }

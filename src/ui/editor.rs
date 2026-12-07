@@ -1033,7 +1033,8 @@ impl ApiClient {
             // purple/orange, true/false/null pink/red. For non-JSON
             // raw text the layouter just tokenizes quoted strings and
             // numbers, which is a sensible fallback for most bodies.
-            let mut layouter = |ui: &egui::Ui, s: &str, wrap_width: f32| {
+            let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
+                let s = s.as_str();
                 let mut job = build_json_layout_job_content_only_with_search(s, "");
                 job.wrap.max_width = wrap_width;
                 ui.fonts(|f| f.layout_job(job))

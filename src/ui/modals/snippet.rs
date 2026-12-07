@@ -140,7 +140,8 @@ impl ApiClient {
                                     let mut text = snippet.clone();
                                     let lang = self.snippet_lang;
                                     let mut layouter =
-                                        move |ui: &egui::Ui, s: &str, wrap_width: f32| {
+                                        move |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
+ let s = s.as_str();
                                             let mut job =
                                                 build_snippet_layout_job_content_only(s, lang);
                                             job.wrap.max_width = wrap_width;

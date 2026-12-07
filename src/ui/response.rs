@@ -906,7 +906,8 @@ impl ApiClient {
                                         let search = self.body_search_query.clone();
                                         let active_match = self.body_search_active_match;
                                         let mut layouter =
-                                            move |ui: &egui::Ui, s: &str, _wrap_width: f32| {
+                                            move |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap_width: f32| {
+ let s = s.as_str();
                                                 let mut job =
                                                     build_json_layout_job_content_only_with_search_active(
                                                         s,
@@ -1000,7 +1001,8 @@ impl ApiClient {
                                     let search = self.body_search_query.clone();
                                     let active_match = self.body_search_active_match;
                                     let mut layouter =
-                                        move |ui: &egui::Ui, s: &str, _wrap_width: f32| {
+                                        move |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap_width: f32| {
+ let s = s.as_str();
                                             let mut job =
                                                 build_json_layout_job_content_only_with_search_active(
                                                     s,
