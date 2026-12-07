@@ -27,7 +27,7 @@ impl ApiClient {
                     .fill(bg())
                     .inner_margin(egui::Margin::symmetric(10, 10)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("Code snippet")

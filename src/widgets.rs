@@ -1201,7 +1201,7 @@ pub fn link_aware_text(
         return resp;
     };
     let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
-    let char_idx = cursor.index;
+    let char_idx = cursor.index.0;
     let Some(byte_idx) = text.char_indices().nth(char_idx).map(|(i, _)| i) else {
         return resp;
     };
@@ -1851,11 +1851,12 @@ mod tests {
             ..Default::default()
         };
         let mut changed = false;
-        let out = ctx.run_ui(input, |ui| {
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 changed = super::render_kv_table(ui, "Params", rows, true);
             });
         });
+        out.textures_delta.clear();
         (changed, out.shapes)
     }
 

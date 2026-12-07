@@ -32,7 +32,7 @@ impl ApiClient {
                     .fill(panel_dark())
                     .inner_margin(egui::Margin::symmetric(4, 2)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("File", |ui| {
                         if ui.button("New Request").clicked() {

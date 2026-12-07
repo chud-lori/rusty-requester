@@ -40,7 +40,7 @@ fn auth_header(ui: &mut egui::Ui) {
 
 fn auth_field_row(
     ui: &mut egui::Ui,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
     label: &str,
     value: &mut String,
     placeholder: &str,
@@ -131,7 +131,7 @@ impl ApiClient {
                     .fill(theme_bg)
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 // Defensive floor: paint the full panel rect with the
                 // theme bg BEFORE any children render. Without this, if
                 // any child widget (scroll track, code editor, etc.)

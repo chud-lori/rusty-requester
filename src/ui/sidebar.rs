@@ -39,7 +39,7 @@ impl ApiClient {
                         bottom: 10,
                     }),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 // Defensive floor — paint the full sidebar rect before any
                 // children, so scroll tracks / code editors etc. don't
                 // surface with egui-default near-black fills. Uses
@@ -1432,8 +1432,8 @@ mod rename_caret_tests {
         let mut text = "http://127.0.0.1:6000/api/v1/web/neighbourhoods/bedok".to_string();
         let mut id = egui::Id::NULL;
         for frame in 0..2 {
-            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-                egui::CentralPanel::default().show_inside(ui, |ui| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
                     let resp = ui.text_edit_singleline(&mut text);
                     id = resp.id;
                     if frame == 0 {
@@ -1442,13 +1442,15 @@ mod rename_caret_tests {
                         crate::widgets::caret_at_end(ui.ctx(), resp.id, &text);
                     }
                 });
-            });
+            })
+            .textures_delta
+            .clear();
         }
         let range = egui::text_edit::TextEditState::load(&ctx, id)
             .and_then(|s| s.cursor.char_range())
             .expect("cursor range stored");
         let len = text.chars().count();
-        assert_eq!(range.primary.index, len);
-        assert_eq!(range.secondary.index, len);
+        assert_eq!(range.primary.index.0, len);
+        assert_eq!(range.secondary.index.0, len);
     }
 }
