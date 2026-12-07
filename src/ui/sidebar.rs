@@ -24,7 +24,7 @@ impl ApiClient {
             // only cue between panels.
             .show_separator_line(true)
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     // Asymmetric: less right-padding so sidebar content
                     // butts close to the (invisible) boundary with central.
@@ -33,14 +33,10 @@ impl ApiClient {
                     // `set_macos_titlebar_transparent` — don't collide
                     // with the "Rusty Requester" header row.
                     .inner_margin(egui::Margin {
-                        left: 10.0,
-                        right: 4.0,
-                        top: if cfg!(target_os = "macos") {
-                            32.0
-                        } else {
-                            10.0
-                        },
-                        bottom: 10.0,
+                        left: 10,
+                        right: 4,
+                        top: if cfg!(target_os = "macos") { 32 } else { 10 },
+                        bottom: 10,
                     }),
             )
             .show(ctx, |ui| {
@@ -50,14 +46,14 @@ impl ApiClient {
                 // `panel_dark()` so sub-regions match the sidebar card
                 // color, not the central-panel canvas.
                 ui.painter()
-                    .rect_filled(ui.max_rect(), egui::Rounding::ZERO, panel_dark());
+                    .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, panel_dark());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if let Some(tex) = &self.app_icon {
                         ui.add(
                             egui::Image::from_texture(tex)
                                 .fit_to_exact_size(egui::vec2(24.0, 24.0))
-                                .rounding(egui::Rounding::same(5.0)),
+                                .corner_radius(egui::CornerRadius::same(5)),
                         );
                     }
                     ui.vertical(|ui| {
@@ -103,7 +99,7 @@ impl ApiClient {
                                     )
                                     .fill(accent())
                                     .stroke(egui::Stroke::NONE)
-                                    .rounding(egui::Rounding::same(4.0))
+                                    .corner_radius(egui::CornerRadius::same(4))
                                     .min_size(egui::vec2(0.0, 18.0));
                                     if ui
                                         .add(pill)
@@ -180,7 +176,7 @@ impl ApiClient {
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(5.0))
+                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let coll_resp = ui
                         .add(coll_btn)
@@ -209,7 +205,7 @@ impl ApiClient {
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(5.0))
+                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let hist_resp = ui
                         .add(hist_btn)
@@ -247,7 +243,7 @@ impl ApiClient {
                             .strong(),
                         )
                         .fill(accent())
-                        .rounding(egui::Rounding::same(8.0))
+                        .corner_radius(egui::CornerRadius::same(8))
                         .stroke(egui::Stroke::NONE),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -359,11 +355,11 @@ impl ApiClient {
 
                 ui.add_space(10.0);
 
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(sunken())
                     .stroke(egui::Stroke::new(1.0_f32, with_alpha(border(), 185)))
-                    .rounding(egui::Rounding::same(6.0))
-                    .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
@@ -568,7 +564,7 @@ impl ApiClient {
                             egui::Color32::TRANSPARENT
                         };
                         ui.painter()
-                            .rect_filled(rect, egui::Rounding::same(6.0), bg);
+                            .rect_filled(rect, egui::CornerRadius::same(6), bg);
 
                         // Method as colored text (no pill bg)
                         let method_left = rect.left() + 10.0;
@@ -754,8 +750,9 @@ impl ApiClient {
                 {
                     ui.painter().rect_stroke(
                         rect,
-                        egui::Rounding::same(5.0),
+                        egui::CornerRadius::same(5),
                         egui::Stroke::new(1.5_f32, accent()),
+                        egui::StrokeKind::Middle,
                     );
                 }
                 // While *another* row is being dragged and the pointer is
@@ -799,13 +796,13 @@ impl ApiClient {
                         egui::Color32::TRANSPARENT
                     };
                     ui.painter()
-                        .rect_filled(rect, egui::Rounding::same(5.0), bg);
+                        .rect_filled(rect, egui::CornerRadius::same(5), bg);
 
                     if is_selected {
                         let bar =
                             egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height()));
                         ui.painter()
-                            .rect_filled(bar, egui::Rounding::same(2.0), accent());
+                            .rect_filled(bar, egui::CornerRadius::same(2), accent());
                     }
 
                     // Method as bold colored TEXT (no pill background).
@@ -850,11 +847,12 @@ impl ApiClient {
                     );
                     // Quiet treatment: elevated fill + low-alpha accent ring.
                     ui.painter()
-                        .rect_filled(edit_rect, egui::Rounding::same(4.0), elevated());
+                        .rect_filled(edit_rect, egui::CornerRadius::same(4), elevated());
                     ui.painter().rect_stroke(
                         edit_rect,
-                        egui::Rounding::same(4.0),
+                        egui::CornerRadius::same(4),
                         egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+                        egui::StrokeKind::Middle,
                     );
                     // Keep the clickable area of the input flush with the
                     // painted box (only a 2px visual gutter), so clicking
@@ -864,7 +862,7 @@ impl ApiClient {
                     let edit_resp = ui.put(
                         inner,
                         egui::TextEdit::singleline(&mut self.rename_request_text)
-                            .margin(egui::Margin::symmetric(4.0, 0.0))
+                            .margin(egui::Margin::symmetric(4, 0))
                             .desired_width(inner.width())
                             .frame(false)
                             .text_color(text())
@@ -1038,11 +1036,12 @@ impl ApiClient {
             );
             let bg = elevated();
             ui.painter()
-                .rect_filled(rename_rect.expand(1.0), egui::Rounding::same(4.0), bg);
+                .rect_filled(rename_rect.expand(1.0), egui::CornerRadius::same(4), bg);
             ui.painter().rect_stroke(
                 rename_rect.expand(1.0),
-                egui::Rounding::same(4.0),
+                egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+                egui::StrokeKind::Middle,
             );
             let mut child_ui = ui.new_child(
                 egui::UiBuilder::new().max_rect(rename_rect.shrink2(egui::vec2(6.0, 1.0))),
@@ -1130,7 +1129,7 @@ impl ApiClient {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if plus_resp.hovered() {
                 ui.painter()
-                    .rect_filled(plus_rect, egui::Rounding::same(4.0), elevated());
+                    .rect_filled(plus_rect, egui::CornerRadius::same(4), elevated());
             }
             let plus_color = if plus_resp.hovered() { text() } else { muted() };
             ui.painter().text(
@@ -1151,7 +1150,7 @@ impl ApiClient {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if dots_resp.hovered() {
                 ui.painter()
-                    .rect_filled(dots_rect, egui::Rounding::same(4.0), elevated());
+                    .rect_filled(dots_rect, egui::CornerRadius::same(4), elevated());
             }
             let dots_color = if dots_resp.hovered() { text() } else { muted() };
             ui.painter().text(

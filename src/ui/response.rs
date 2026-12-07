@@ -48,10 +48,10 @@ impl ApiClient {
             }
 
             let sc = status_color(&self.response_status);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(with_alpha(sc, if is_light() { 22 } else { 34 }))
-                .rounding(egui::Rounding::same(5.0))
-                .inner_margin(egui::Margin::symmetric(7.0, 2.0))
+                .corner_radius(egui::CornerRadius::same(5))
+                .inner_margin(egui::Margin::symmetric(7, 2))
                 .show(ui, |ui| {
                     ui.label(
                         egui::RichText::new(&self.response_status)
@@ -214,7 +214,7 @@ impl ApiClient {
                     );
                     if ui.is_rect_visible(rect) {
                         if bg != egui::Color32::TRANSPARENT {
-                            ui.painter().rect_filled(rect, egui::Rounding::ZERO, bg);
+                            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, bg);
                         }
                         ui.painter().text(
                             egui::pos2(rect.left() + 4.0, rect.center().y),
@@ -244,10 +244,10 @@ impl ApiClient {
     fn render_failed_state(&mut self, ui: &mut egui::Ui, cancelled: bool) {
         let full_w = ui.available_width();
         let full_h = ui.available_height().max(160.0);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(panel_dark())
             .inner_margin(16.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let margin = 32.0;
@@ -512,11 +512,11 @@ impl ApiClient {
                     egui::vec2(find_w, 32.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(sunken())
                             .stroke(egui::Stroke::new(1.0_f32, with_alpha(border(), 185)))
-                            .rounding(egui::Rounding::same(6.0))
-                            .inner_margin(egui::Margin::symmetric(horizontal_margin, 4.0))
+                            .corner_radius(egui::CornerRadius::same(6))
+                            .inner_margin(egui::Margin::symmetric(horizontal_margin as i8, 4))
                             .show(ui, |ui| {
                                 ui.set_min_width(content_w);
                                 ui.set_max_width(content_w);
@@ -637,8 +637,7 @@ impl ApiClient {
             }
         }
         if copy_clicked {
-            ui.ctx()
-                .output_mut(|o| o.copied_text = self.response_text.clone());
+            ui.ctx().copy_text(self.response_text.clone());
             self.response_copied_at = Some(ui.ctx().input(|i| i.time));
         }
         if save_clicked {
@@ -680,10 +679,10 @@ impl ApiClient {
         if self.is_loading {
             let full_w = ui.available_width();
             let full_h = ui.available_height().max(120.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(panel_dark())
                 .inner_margin(16.0)
-                .rounding(10.0)
+                .corner_radius(10)
                 .stroke(egui::Stroke::new(1.0_f32, border()))
                 .show(ui, |ui| {
                     let margin = 32.0;
@@ -717,10 +716,10 @@ impl ApiClient {
         if self.response_status.is_empty() {
             let full_w = ui.available_width();
             let full_h = ui.available_height().max(120.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(panel_dark())
                 .inner_margin(16.0)
-                .rounding(10.0)
+                .corner_radius(10)
                 .stroke(egui::Stroke::new(1.0_f32, border()))
                 .show(ui, |ui| {
                     // Force the Frame to expand to the full size of the
@@ -791,10 +790,10 @@ impl ApiClient {
 
         let full_w = ui.available_width();
         let full_h = ui.available_height().max(120.0);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(panel_dark())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let margin = 24.0;
@@ -1544,7 +1543,7 @@ fn render_body_view_selector(
                     }))
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(6.0))
+                    .corner_radius(egui::CornerRadius::same(6))
                     .min_size(egui::vec2(54.0, 28.0)),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1714,10 +1713,10 @@ fn render_event_row(ui: &mut egui::Ui, idx: usize, ev: &crate::sse::SseEvent, to
     let default_open = idx + 1 == total; // latest is expanded
     let id = egui::Id::new(("sse_event", idx, ev.timestamp_ms));
 
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(panel_dark())
-        .rounding(egui::Rounding::same(4.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(10, 6))
         .stroke(egui::Stroke::new(1.0_f32, border()))
         .show(ui, |ui| {
             egui::CollapsingHeader::new(header_richtext(idx + 1, event_label, ev))
@@ -1788,14 +1787,14 @@ fn render_response_summary(
         return;
     };
 
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(summary.tint.linear_multiply(0.12))
         .stroke(egui::Stroke::new(
             1.0_f32,
             summary.tint.linear_multiply(0.45),
         ))
-        .rounding(egui::Rounding::same(7.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.label(
@@ -1973,11 +1972,11 @@ fn render_error_pill(ui: &mut egui::Ui, tint: egui::Color32, prefix: &str, detai
         egui::vec2(pill_w, 0.0),
         egui::Layout::top_down(egui::Align::Center),
         |ui| {
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(tint.linear_multiply(0.22))
                 .stroke(egui::Stroke::new(1.0_f32, tint.linear_multiply(0.55)))
-                .rounding(egui::Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(

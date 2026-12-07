@@ -216,11 +216,11 @@ impl ApiClient {
                     );
                     let in_app_ok = in_app_update_supported();
                     ui.add_space(8.0);
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(elevated())
                         .stroke(egui::Stroke::new(1.0_f32, success_green()))
-                        .rounding(egui::Rounding::same(6.0))
-                        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
                             ui.label(
                                 egui::RichText::new(format!(
@@ -339,11 +339,11 @@ impl ApiClient {
 }
 
 fn settings_text_field(ui: &mut egui::Ui, value: &mut String, placeholder: &str) -> egui::Response {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(elevated())
         .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(egui::Rounding::same(8.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::symmetric(10, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width().max(240.0));
             ui.add_sized(

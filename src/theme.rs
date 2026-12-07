@@ -394,14 +394,14 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     // it's load-bearing for panel separation.
     style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, p.border);
     style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, p.text);
-    style.visuals.widgets.noninteractive.rounding = egui::Rounding::same(5.0);
+    style.visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(5);
     style.visuals.widgets.inactive.bg_fill = p.elevated;
     style.visuals.widgets.inactive.weak_bg_fill = p.elevated;
     // Flat surfaces — no border on resting widgets. Depth comes from the
     // background-color steps (bg → panel_dark → elevated), not strokes;
     // the border-on-everything look is what read as dated.
     style.visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
-    style.visuals.widgets.inactive.rounding = egui::Rounding::same(5.0);
+    style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
     style.visuals.widgets.hovered.bg_fill = if matches!(theme, Theme::Dark) {
         egui::Color32::from_rgb(48, 54, 63)
     } else {
@@ -412,34 +412,34 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     // right-edge (SidePanel resize zone) to cascade 1-pixel layout shifts
     // as the pointer moved, making the whole panel visibly "jitter".
     style.visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
-    style.visuals.widgets.hovered.rounding = egui::Rounding::same(5.0);
+    style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
     style.visuals.widgets.active.bg_fill =
         with_alpha(a, if matches!(theme, Theme::Dark) { 56 } else { 28 });
     style.visuals.widgets.active.weak_bg_fill = style.visuals.widgets.active.bg_fill;
     // Active keeps its accent stroke — the one border that earns its
     // place, marking the pressed/focused widget.
     style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, a);
-    style.visuals.widgets.active.rounding = egui::Rounding::same(5.0);
+    style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
     // `widgets.open.bg_fill` is what egui uses for the title-bar
     // band on open Windows. Previously set to `p.border` which made
     // the band darker than the window body — looked like a separate
     // "header section" in light mode. Keep it aligned with the
     // window body so the modal reads as a single surface.
     style.visuals.widgets.open.bg_fill = p.bg;
-    style.visuals.widgets.open.rounding = egui::Rounding::same(5.0);
+    style.visuals.widgets.open.corner_radius = egui::CornerRadius::same(5);
     // Radii on the Rerun scale — widgets 5px (set above), menus 6px,
     // windows 8px. The previous 8–12px range read bubbly/dated.
-    style.visuals.menu_rounding = egui::Rounding::same(6.0);
-    style.visuals.window_rounding = egui::Rounding::same(8.0);
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(6);
+    style.visuals.window_corner_radius = egui::CornerRadius::same(8);
     // 1px subtle window outline — kept; it defines floating surfaces.
     style.visuals.window_stroke = egui::Stroke::new(1.0_f32, p.border);
     // One soft, low drop shadow for windows and popups alike — egui's
     // defaults are heavier and differ per surface. Same across themes;
     // ~25% black stays subtle on light surfaces without vanishing on dark.
     let shadow = egui::epaint::Shadow {
-        offset: egui::vec2(0.0, 4.0),
-        blur: 16.0,
-        spread: 0.0,
+        offset: [0, 4],
+        blur: 16,
+        spread: 0,
         color: egui::Color32::from_black_alpha(64),
     };
     style.visuals.window_shadow = shadow;
@@ -455,8 +455,8 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
 
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(10.0, 5.0);
-    style.spacing.window_margin = egui::Margin::same(12.0);
-    style.spacing.menu_margin = egui::Margin::same(6.0);
+    style.spacing.window_margin = egui::Margin::same(12);
+    style.spacing.menu_margin = egui::Margin::same(6);
     // Floating scrollbar — overlays content semi-transparently, so:
     //   1. It doesn't reserve its own width column (prevents the sidebar
     //      "auto-resizing" when the pointer enters its scroll area and
@@ -521,7 +521,9 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     // doesn't shadow phosphor's icon glyphs at U+E000–U+F8FF.
     fonts.font_data.insert(
         "Inter".to_owned(),
-        egui::FontData::from_static(include_bytes!("../assets/Inter-Light.ttf")),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/Inter-Light.ttf"
+        ))),
     );
     let prop = fonts
         .families

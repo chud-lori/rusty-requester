@@ -23,9 +23,9 @@ impl ApiClient {
             .default_width(380.0)
             .width_range(280.0..=600.0)
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(bg())
-                    .inner_margin(egui::Margin::symmetric(10.0, 10.0)),
+                    .inner_margin(egui::Margin::symmetric(10, 10)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -95,10 +95,10 @@ impl ApiClient {
                     });
                 });
                 ui.add_space(8.0);
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .rounding(egui::Rounding::same(8.0))
+                    .corner_radius(egui::CornerRadius::same(8))
                     .inner_margin(10.0)
                     .show(ui, |ui| {
                         let avail_h = ui.available_height();
@@ -160,11 +160,11 @@ impl ApiClient {
             });
 
         if copy_clicked {
-            ctx.output_mut(|o| o.copied_text = snippet);
+            ctx.copy_text(snippet);
             self.snippet_copied_at = Some(ctx.input(|i| i.time));
         }
         if copy_raw_clicked {
-            ctx.output_mut(|o| o.copied_text = raw_snippet);
+            ctx.copy_text(raw_snippet);
             self.snippet_copied_at = Some(ctx.input(|i| i.time));
         }
         if close_clicked {

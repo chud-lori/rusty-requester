@@ -62,8 +62,8 @@ impl ApiClient {
                 let busy = self.sync_in_flight.is_some();
                 let openapi_ready = !sync.openapi_spec_path.trim().is_empty();
 
-                egui::Frame::none()
-                    .inner_margin(egui::Margin::symmetric(18.0, 14.0))
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(18, 14))
                     .show(ui, |ui| {
                         render_header(
                             ui,
@@ -340,8 +340,13 @@ fn section_button(
     } else {
         egui::Stroke::new(1.0_f32, egui::Color32::TRANSPARENT)
     };
-    ui.painter()
-        .rect(rect, egui::Rounding::same(6.0), fill, stroke);
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(6),
+        fill,
+        stroke,
+        egui::StrokeKind::Middle,
+    );
     if active {
         ui.painter().line_segment(
             [
@@ -529,11 +534,11 @@ fn git_section(
     }
     if !git_status.is_empty() {
         ui.add_space(12.0);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(elevated())
             .stroke(egui::Stroke::new(1.0_f32, border()))
-            .rounding(egui::Rounding::same(6.0))
-            .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::symmetric(10, 8))
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(180.0)
@@ -631,11 +636,11 @@ fn framed_text_field(
     placeholder: &str,
 ) -> egui::Response {
     let frame_width = width.max(120.0);
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(elevated())
         .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(egui::Rounding::same(8.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::symmetric(10, 5))
         .show(ui, |ui| {
             ui.set_width((frame_width - 20.0).max(80.0));
             ui.add_sized(
@@ -665,11 +670,11 @@ fn fixed_button(ui: &mut egui::Ui, enabled: bool, label: &str, width: f32) -> eg
 }
 
 fn sync_status(ui: &mut egui::Ui, label: &str) {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(elevated())
         .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(egui::Rounding::same(6.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -679,11 +684,11 @@ fn sync_status(ui: &mut egui::Ui, label: &str) {
 }
 
 fn info_note(ui: &mut egui::Ui, text_value: &str) {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(elevated())
         .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(egui::Rounding::same(6.0))
-        .inner_margin(egui::Margin::symmetric(9.0, 7.0))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(9, 7))
         .show(ui, |ui| {
             ui.label(egui::RichText::new(text_value).size(10.0).color(muted()));
         });

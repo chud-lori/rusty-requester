@@ -57,10 +57,10 @@ fn auth_field_row(
     } else {
         with_alpha(elevated(), 54)
     };
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
-        .rounding(egui::Rounding::same(7.0))
-        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -112,7 +112,7 @@ fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> eg
                         border()
                     },
                 ))
-                .rounding(egui::Rounding::same(4.0)),
+                .corner_radius(egui::CornerRadius::same(4)),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(hover_text);
@@ -127,9 +127,9 @@ impl ApiClient {
         let theme_bg = crate::theme::palette_for(self.effective_theme()).bg;
         egui::CentralPanel::default()
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(theme_bg)
-                    .inner_margin(egui::Margin::symmetric(0.0, 0.0)),
+                    .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| {
                 // Defensive floor: paint the full panel rect with the
@@ -139,7 +139,7 @@ impl ApiClient {
                 // fill, the OS default (near-black) bleeds through as a
                 // "black strip".
                 ui.painter()
-                    .rect_filled(ui.max_rect(), egui::Rounding::ZERO, theme_bg);
+                    .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, theme_bg);
                 self.render_tabs_bar(ui);
 
                 // Collection overview — activated via sidebar folder's
@@ -160,7 +160,7 @@ impl ApiClient {
                                 ui.add(
                                     egui::Image::from_texture(tex)
                                         .fit_to_exact_size(egui::vec2(96.0, 96.0))
-                                        .rounding(egui::Rounding::same(18.0)),
+                                        .corner_radius(egui::CornerRadius::same(18)),
                                 );
                             }
                             ui.add_space(12.0);
@@ -183,16 +183,16 @@ impl ApiClient {
                     return;
                 }
 
-                egui::Frame::none()
+                egui::Frame::NONE
                     .inner_margin(egui::Margin {
                         // Tight left margin — sidebar ends here, we want central
                         // content to start right after without a visible dead
                         // zone. The background layer paints bg() underneath so
                         // the tiny sliver between panels is invisible.
-                        left: 10.0,
-                        right: 16.0,
-                        top: 10.0,
-                        bottom: 8.0,
+                        left: 10,
+                        right: 16,
+                        top: 10,
+                        bottom: 8,
                     })
                     .show(ui, |ui| {
                         self.render_url_bar(ui);
@@ -263,13 +263,13 @@ impl ApiClient {
         let bar_height = 38.0;
         #[cfg(target_os = "macos")]
         let titlebar_drag_height = 28.0;
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(crate::theme::bg())
             .inner_margin(egui::Margin {
-                left: 10.0,
-                right: 10.0,
-                top: if cfg!(target_os = "macos") { 0.0 } else { 4.0 },
-                bottom: 0.0,
+                left: 10,
+                right: 10,
+                top: if cfg!(target_os = "macos") { 0 } else { 4 },
+                bottom: 0,
             })
             .show(ui, |ui| {
                 #[cfg(target_os = "macos")]
@@ -401,13 +401,14 @@ impl ApiClient {
                                                 );
                                                 ui.painter().rect_filled(
                                                     edit_rect,
-                                                    egui::Rounding::same(4.0),
+                                                    egui::CornerRadius::same(4),
                                                     panel_dark(),
                                                 );
                                                 ui.painter().rect_stroke(
                                                     edit_rect,
-                                                    egui::Rounding::same(4.0),
+                                                    egui::CornerRadius::same(4),
                                                     egui::Stroke::new(1.5_f32, accent()),
+                                                    egui::StrokeKind::Middle,
                                                 );
                                                 let inner = edit_rect.shrink2(egui::vec2(6.0, 2.0));
                                                 let edit_resp = ui.put(
@@ -485,7 +486,7 @@ impl ApiClient {
                         if hovered {
                             ui.painter().rect_filled(
                                 plus_rect,
-                                egui::Rounding::same(4.0),
+                                egui::CornerRadius::same(4),
                                 crate::theme::elevated(),
                             );
                         }
@@ -614,10 +615,10 @@ impl ApiClient {
         // mismatch inside vs outside the rectangle; the thin border
         // is the only differentiator. This gives the row structure
         // without the previous dark-on-dark contrast illusion.
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(bg())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -848,10 +849,10 @@ impl ApiClient {
         // Use whatever vertical space we've been given by the caller
         // (render_central allocates the request section with a fixed
         // height so the user can drag-resize the split).
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(bg())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let avail = ui.available_height();
@@ -1901,12 +1902,12 @@ impl ApiClient {
         };
         let (req_count, sub_count) = count_requests_and_folders(&folder_snapshot);
 
-        egui::Frame::none()
+        egui::Frame::NONE
             .inner_margin(egui::Margin {
-                left: 32.0,
-                right: 32.0,
-                top: 26.0,
-                bottom: 10.0,
+                left: 32,
+                right: 32,
+                top: 26,
+                bottom: 10,
             })
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
@@ -1951,11 +1952,11 @@ impl ApiClient {
                                 .color(muted()),
                         );
                         ui.add_space(4.0);
-                        let desc_resp = egui::Frame::none()
+                        let desc_resp = egui::Frame::NONE
                             .fill(elevated())
                             .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(egui::Rounding::same(8.0))
-                            .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(10, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.add_sized(
@@ -2002,7 +2003,7 @@ impl ApiClient {
                                     if resp.hovered() {
                                         ui.painter().rect_filled(
                                             rect,
-                                            egui::Rounding::same(5.0),
+                                            egui::CornerRadius::same(5),
                                             elevated(),
                                         );
                                     }

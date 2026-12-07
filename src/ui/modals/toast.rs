@@ -16,10 +16,10 @@ impl ApiClient {
         egui::Area::new(egui::Id::new("toast"))
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -16.0))
             .show(ctx, |ui| {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(bg())
                     .stroke(egui::Stroke::new(1.0_f32, accent()))
-                    .rounding(10.0)
+                    .corner_radius(10)
                     .inner_margin(10.0)
                     .show(ui, |ui| {
                         ui.set_min_width(160.0);

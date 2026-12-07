@@ -2967,7 +2967,7 @@ impl eframe::App for ApiClient {
             let bg = theme::palette_for(display_theme).bg;
             ctx.layer_painter(egui::LayerId::background()).rect_filled(
                 screen_rect,
-                egui::Rounding::ZERO,
+                egui::CornerRadius::ZERO,
                 bg,
             );
         }

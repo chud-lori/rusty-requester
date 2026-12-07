@@ -39,7 +39,7 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
         let hovered = resp.hovered();
         if hovered {
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(5.0), with_alpha(C_RED, 44));
+                .rect_filled(rect, egui::CornerRadius::same(5), with_alpha(C_RED, 44));
         }
         let color = if hovered { C_RED } else { muted() };
         ui.painter().text(
@@ -79,7 +79,7 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
     let btn = egui::Button::new(rich)
         .fill(egui::Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE)
-        .rounding(egui::Rounding::same(8.0))
+        .corner_radius(egui::CornerRadius::same(8))
         .min_size(egui::vec2(90.0, 30.0));
     let resp = ui.add(btn).on_hover_cursor(egui::CursorIcon::PointingHand);
     if show_dot && ui.is_rect_visible(resp.rect) {
@@ -233,13 +233,14 @@ fn paint_kv_drag_card(
         egui::Order::Tooltip,
         egui::Id::new("kv_drag_card"),
     ));
-    let rounding = egui::Rounding::same(5.0);
+    let rounding = egui::CornerRadius::same(5);
     painter.add(ui.visuals().popup_shadow.as_shape(rect, rounding));
     painter.rect(
         rect,
         rounding,
         elevated(),
         egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+        egui::StrokeKind::Middle,
     );
     let y = rect.center().y;
     let mut x = rect.left() + 12.0;
@@ -426,14 +427,14 @@ pub fn render_kv_table(
         // Focus below adds a thin accent line when the user enters it.
         // No zebra — the per-row separators already pair key↔value, and
         // stripes on top of them read as double row structure.
-        let row_frame = egui::Frame::none()
+        let row_frame = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
-            .rounding(egui::Rounding::same(5.0))
-            .inner_margin(egui::Margin::symmetric(5.0, 3.0));
-        let row_rect = egui::Frame::none()
+            .corner_radius(egui::CornerRadius::same(5))
+            .inner_margin(egui::Margin::symmetric(5, 3));
+        let row_rect = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
-            .rounding(egui::Rounding::same(5.0))
-            .inner_margin(egui::Margin::symmetric(0.0, 0.0))
+            .corner_radius(egui::CornerRadius::same(5))
+            .inner_margin(egui::Margin::symmetric(0, 0))
             .show(ui, |ui| {
                 let row_inner = row_frame.show(ui, |ui| {
                     let mut row_has_focus = false;
@@ -500,7 +501,7 @@ pub fn render_kv_table(
                                             border()
                                         },
                                     ))
-                                    .rounding(egui::Rounding::same(3.0)),
+                                    .corner_radius(egui::CornerRadius::same(3)),
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text(if row.enabled {
@@ -594,7 +595,7 @@ pub fn render_kv_table(
                                     )
                                     .fill(egui::Color32::TRANSPARENT)
                                     .stroke(egui::Stroke::NONE)
-                                    .rounding(egui::Rounding::same(5.0)),
+                                    .corner_radius(egui::CornerRadius::same(5)),
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text("Remove row");
@@ -616,13 +617,14 @@ pub fn render_kv_table(
                     if row_has_focus {
                         ui.painter().rect_stroke(
                             row_resp.rect.expand(0.5),
-                            egui::Rounding::same(5.0),
+                            egui::CornerRadius::same(5),
                             egui::Stroke::new(1.0_f32, accent().linear_multiply(0.8)),
+                            egui::StrokeKind::Middle,
                         );
                     } else if row_hovered && drag.is_none() {
                         ui.painter().rect_filled(
                             row_resp.rect,
-                            egui::Rounding::same(5.0),
+                            egui::CornerRadius::same(5),
                             with_alpha(text(), 8),
                         );
                     }
@@ -766,8 +768,9 @@ pub fn render_single_tab(
         // same affordance the sidebar rows use during reorder.
         ui.painter().rect_stroke(
             rect,
-            egui::Rounding::same(8.0),
+            egui::CornerRadius::same(8),
             egui::Stroke::new(1.5_f32, accent()),
+            egui::StrokeKind::Middle,
         );
     }
     if resp.hovered() && dragging_some_tab && ui.ctx().input(|i| i.pointer.any_down()) {
@@ -802,11 +805,11 @@ pub fn render_single_tab(
         } else {
             egui::Color32::TRANSPARENT
         };
-        let rounding = egui::Rounding {
-            nw: 6.0,
-            ne: 6.0,
-            sw: 0.0,
-            se: 0.0,
+        let rounding = egui::CornerRadius {
+            nw: 6,
+            ne: 6,
+            sw: 0,
+            se: 0,
         };
         ui.painter().rect_filled(rect, rounding, tab_bg);
 
@@ -910,8 +913,11 @@ pub fn render_single_tab(
     if ui.is_rect_visible(close_rect) {
         let hovered = close_resp.hovered();
         if hovered {
-            ui.painter()
-                .rect_filled(close_rect, egui::Rounding::same(5.0), with_alpha(C_RED, 44));
+            ui.painter().rect_filled(
+                close_rect,
+                egui::CornerRadius::same(5),
+                with_alpha(C_RED, 44),
+            );
         }
         let color = if hovered { C_RED } else { muted() };
         ui.painter().text(
@@ -1082,13 +1088,14 @@ pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Respon
         if resp.hovered() {
             ui.painter().rect_filled(
                 rect,
-                egui::Rounding::same(6.0),
+                egui::CornerRadius::same(6),
                 with_alpha(accent(), if is_light() { 16 } else { 24 }),
             );
             ui.painter().rect_stroke(
                 rect.shrink(0.5),
-                egui::Rounding::same(6.0),
+                egui::CornerRadius::same(6),
                 egui::Stroke::new(1.0_f32, with_alpha(accent(), 64)),
+                egui::StrokeKind::Middle,
             );
         }
         ui.painter().text(
@@ -1244,7 +1251,7 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
                 ui.visuals().widgets.hovered.bg_fill
             };
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(4.0), fill);
+                .rect_filled(rect, egui::CornerRadius::same(4), fill);
         }
         let icon_color = if danger {
             danger_red()
@@ -1386,7 +1393,7 @@ fn render_json_tree_inner(
             if ui.is_rect_visible(rect) {
                 if resp.hovered() {
                     ui.painter()
-                        .rect_filled(rect, egui::Rounding::same(3.0), elevated());
+                        .rect_filled(rect, egui::CornerRadius::same(3), elevated());
                 }
                 let mut x = rect.left() + 16.0 * depth as f32 + 18.0;
                 let y = rect.center().y;
@@ -1502,7 +1509,7 @@ fn attach_path_menu(resp: &egui::Response, path: &str) {
     };
     resp.context_menu(|ui| {
         if ui.button(&label).clicked() {
-            ui.ctx().output_mut(|o| o.copied_text = path.clone());
+            ui.ctx().copy_text(path.clone());
             ui.close_menu();
         }
     });
@@ -1633,7 +1640,7 @@ pub fn render_time_breakdown(
                 egui::vec2(width, 8.0),
             );
             ui.painter()
-                .rect_filled(bar, egui::Rounding::same(2.0), color);
+                .rect_filled(bar, egui::CornerRadius::same(2), color);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(format!("{} ms", dur_ms))
@@ -1711,7 +1718,7 @@ pub fn render_size_breakdown(
             let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
             ui.painter().rect_filled(
                 rect,
-                egui::Rounding::same(4.0),
+                egui::CornerRadius::same(4),
                 accent.linear_multiply(0.25),
             );
             ui.label(egui::RichText::new(title).strong().color(text()).size(13.0));

@@ -132,7 +132,7 @@ impl ApiClient {
                                 egui::Color32::TRANSPARENT
                             };
                             ui.painter()
-                                .rect_filled(rect, egui::Rounding::same(5.0), bg);
+                                .rect_filled(rect, egui::CornerRadius::same(5), bg);
                             if is_sel {
                                 let bar = egui::Rect::from_min_size(
                                     rect.min,
@@ -140,11 +140,11 @@ impl ApiClient {
                                 );
                                 ui.painter().rect_filled(
                                     bar,
-                                    egui::Rounding {
-                                        nw: 5.0,
-                                        sw: 5.0,
-                                        ne: 0.0,
-                                        se: 0.0,
+                                    egui::CornerRadius {
+                                        nw: 5,
+                                        sw: 5,
+                                        ne: 0,
+                                        se: 0,
                                     },
                                     accent(),
                                 );
@@ -320,7 +320,7 @@ impl ApiClient {
                                 egui::Color32::TRANSPARENT
                             };
                             ui.painter()
-                                .rect_filled(rect, egui::Rounding::same(5.0), bg);
+                                .rect_filled(rect, egui::CornerRadius::same(5), bg);
                             if is_sel {
                                 let bar = egui::Rect::from_min_size(
                                     rect.min,
@@ -328,11 +328,11 @@ impl ApiClient {
                                 );
                                 ui.painter().rect_filled(
                                     bar,
-                                    egui::Rounding {
-                                        nw: 5.0,
-                                        sw: 5.0,
-                                        ne: 0.0,
-                                        se: 0.0,
+                                    egui::CornerRadius {
+                                        nw: 5,
+                                        sw: 5,
+                                        ne: 0,
+                                        se: 0,
                                     },
                                     accent(),
                                 );
@@ -487,15 +487,15 @@ fn palette_frame(theme: Theme) -> egui::Frame {
             egui::Color32::from_rgb(221, 221, 224),
         ),
     };
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(fill)
         .stroke(egui::Stroke::new(1.0_f32, border))
-        .rounding(egui::Rounding::same(8.0))
-        .inner_margin(egui::Margin::same(14.0))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(14))
         .shadow(egui::epaint::Shadow {
-            offset: egui::vec2(0.0, 10.0),
-            blur: 28.0,
-            spread: 0.0,
+            offset: [0, 10],
+            blur: 28,
+            spread: 0,
             // Heavier shadow than a regular modal — the palette has
             // no backdrop so the shadow alone carries the "floating"
             // read.

@@ -28,9 +28,9 @@ impl ApiClient {
 
         egui::TopBottomPanel::top("menu_bar")
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
-                    .inner_margin(egui::Margin::symmetric(4.0, 2.0)),
+                    .inner_margin(egui::Margin::symmetric(4, 2)),
             )
             .show(ctx, |ui| {
                 egui::menu::bar(ui, |ui| {
@@ -112,21 +112,17 @@ impl ApiClient {
                         }
                         ui.separator();
                         if ui.button("Open GitHub repo").clicked() {
-                            ctx.output_mut(|o| {
-                                o.open_url = Some(egui::output::OpenUrl {
-                                    url: "https://github.com/chud-lori/rusty-requester".to_string(),
-                                    new_tab: true,
-                                });
+                            ctx.open_url(egui::OpenUrl {
+                                url: "https://github.com/chud-lori/rusty-requester".to_string(),
+                                new_tab: true,
                             });
                             ui.close_menu();
                         }
                         if ui.button("Report an issue").clicked() {
-                            ctx.output_mut(|o| {
-                                o.open_url = Some(egui::output::OpenUrl {
-                                    url: "https://github.com/chud-lori/rusty-requester/issues"
-                                        .to_string(),
-                                    new_tab: true,
-                                });
+                            ctx.open_url(egui::OpenUrl {
+                                url: "https://github.com/chud-lori/rusty-requester/issues"
+                                    .to_string(),
+                                new_tab: true,
                             });
                             ui.close_menu();
                         }
