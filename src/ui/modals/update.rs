@@ -78,7 +78,7 @@ impl ApiClient {
                              is untouched. You'll see a live log while it runs.",
                         );
                     } else {
-                        note(ui, "One-line installer — paste into your terminal to update:");
+                        note(ui, "Paste this one-line installer into your terminal to update:");
                         egui::Frame::NONE
                             .fill(t.sunken)
                             .corner_radius(egui::CornerRadius::same(4))

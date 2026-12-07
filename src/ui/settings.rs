@@ -97,7 +97,7 @@ impl ApiClient {
                     help(
                         ui,
                         "Silent GET to the public latest.json metadata once per launch. \
-                         No account, no telemetry — disable for zero outbound traffic.",
+                         No account, no telemetry. Turn it off for zero outbound traffic.",
                     );
                     if ui
                         .add(secondary_button("Check for updates now").min_size(FOOTER_BUTTON))
