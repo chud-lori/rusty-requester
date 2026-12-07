@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize};
 
 impl ApiClient {
     /// About dialog — minimal Postman-style layout: icon, name,
@@ -9,103 +10,78 @@ impl ApiClient {
         if !self.show_about_modal {
             return;
         }
-        let mut open = self.show_about_modal;
-        egui::Window::new(
-            egui::RichText::new("ABOUT")
-                .size(12.0)
-                .strong()
-                .color(muted()),
-        )
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .show(ctx, |ui| {
-            ui.set_min_width(360.0);
+        let t = tokens();
+        let res = AppModal::new("about_modal", "About Rusty Requester")
+            .size(ModalSize::Sm)
+            .show(ctx, |ui, _first| {
+                let link_row = |ui: &mut egui::Ui, label: &str, url: &str| {
+                    let row = ListRow {
+                        label,
+                        leading: RowLeading::None,
+                        trailing: Some(egui_phosphor::regular::ARROW_UP_RIGHT),
+                        selected: false,
+                        indent: 0.0,
+                    };
+                    if list_row(ui, row, egui::Sense::click()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl {
+                            url: url.to_string(),
+                            new_tab: true,
+                        });
+                    }
+                };
 
-            let open_url = |ctx: &egui::Context, url: &str| {
-                ctx.open_url(egui::OpenUrl {
-                    url: url.to_string(),
-                    new_tab: true,
+                ui.horizontal(|ui| {
+                    if let Some(tex) = &self.app_icon {
+                        ui.add(
+                            egui::Image::from_texture(tex)
+                                .fit_to_exact_size(egui::vec2(48.0, 48.0))
+                                .corner_radius(egui::CornerRadius::same(10)),
+                        );
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(
+                            egui::RichText::new("Rusty Requester")
+                                .font(font_semibold(t.fs_heading))
+                                .color(t.text),
+                        );
+                        ui.label(
+                            egui::RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION")))
+                                .size(t.fs_caption)
+                                .color(t.muted),
+                        );
+                    });
                 });
-            };
-            let link_row = |ui: &mut egui::Ui, label: &str, url: &str, ctx: &egui::Context| {
-                if ui
-                    .link(egui::RichText::new(label).size(12.5).color(accent()))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    open_url(ctx, url);
-                }
-            };
-
-            ui.vertical_centered(|ui| {
-                ui.add_space(10.0);
-                if let Some(tex) = &self.app_icon {
-                    ui.add(
-                        egui::Image::from_texture(tex)
-                            .fit_to_exact_size(egui::vec2(80.0, 80.0))
-                            .corner_radius(egui::CornerRadius::same(14)),
-                    );
-                }
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new("Rusty Requester")
-                        .size(19.0)
-                        .strong()
-                        .color(text()),
-                );
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION")))
-                        .size(12.0)
-                        .color(text()),
-                );
-                ui.label(
-                    egui::RichText::new(concat!("Build: ", env!("CARGO_PKG_VERSION"), " (native)"))
-                        .size(11.5)
-                        .color(muted()),
-                );
-
-                ui.add_space(12.0);
                 ui.label(
                     egui::RichText::new("A native, offline, lightweight API client.")
-                        .size(12.0)
-                        .color(text()),
+                        .size(t.fs_body)
+                        .color(t.text),
                 );
-
-                ui.add_space(12.0);
-                link_row(
-                    ui,
-                    "GitHub Repository",
-                    "https://github.com/chud-lori/rusty-requester",
-                    ctx,
-                );
-                ui.add_space(4.0);
-                link_row(
-                    ui,
-                    "Report an issue",
-                    "https://github.com/chud-lori/rusty-requester/issues",
-                    ctx,
-                );
-                ui.add_space(4.0);
-                link_row(
-                    ui,
-                    "Creator: Lori (@chud-lori)",
-                    "https://github.com/chud-lori",
-                    ctx,
-                );
-
-                ui.add_space(14.0);
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    link_row(
+                        ui,
+                        "GitHub repository",
+                        "https://github.com/chud-lori/rusty-requester",
+                    );
+                    link_row(
+                        ui,
+                        "Report an issue",
+                        "https://github.com/chud-lori/rusty-requester/issues",
+                    );
+                    link_row(
+                        ui,
+                        "Creator: Lori (@chud-lori)",
+                        "https://github.com/chud-lori",
+                    );
+                });
                 ui.label(
                     egui::RichText::new("MIT Licensed · © Lori (@chud-lori)")
-                        .size(11.0)
-                        .color(muted()),
+                        .size(t.fs_caption)
+                        .color(t.muted),
                 );
-                ui.add_space(10.0);
             });
-        });
-        if !open {
+        if res.close_requested {
             self.show_about_modal = false;
         }
     }

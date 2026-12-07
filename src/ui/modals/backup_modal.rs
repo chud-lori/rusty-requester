@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize};
 
 impl ApiClient {
     pub(crate) fn render_backup_modal(&mut self, ctx: &egui::Context) {
@@ -8,120 +9,122 @@ impl ApiClient {
 
         let backup_dir = backup::backup_dir_for(&self.storage_path);
         let backups = backup::list_backups(&self.storage_path);
-        let mut open = self.show_backup_modal;
         let mut create_backup = false;
         let mut restore_path: Option<PathBuf> = None;
         let mut cancel_restore = false;
 
-        egui::Window::new("Workspace Backups")
-            .collapsible(false)
-            .resizable(true)
-            .default_width(680.0)
-            .min_width(520.0)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("Workspace Backups").size(16.0).strong());
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new("Location").color(muted()));
-                        ui.monospace(backup_dir.display().to_string());
-                    });
-                    ui.add_space(10.0);
-
+        let t = tokens();
+        let dir = backup_dir.display().to_string();
+        let subtitle = super::update::truncate_middle(&dir, 72);
+        let res = AppModal::new("backup_modal", "Workspace backups")
+            .subtitle(&subtitle)
+            .size(ModalSize::Md)
+            .show(ctx, |ui, _first| match backups {
+                Ok(backups) if backups.is_empty() => {
+                    create_backup = empty_state(
+                        ui,
+                        egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
+                        "No backups yet",
+                        "Backups are created before each restore and when you create one here.",
+                        Some("Create backup now"),
+                    );
+                }
+                Ok(backups) => {
                     ui.horizontal(|ui| {
-                        if ui.button("Create backup now").clicked() {
+                        if ui.add(secondary_button("Create backup now")).clicked() {
                             create_backup = true;
                         }
                         ui.label(
-                            egui::RichText::new("Restore creates a current-state backup first.")
-                                .color(muted()),
+                            egui::RichText::new(
+                                "Restore makes a backup of the current state first",
+                            )
+                            .size(t.fs_caption)
+                            .color(t.muted),
                         );
                     });
-                    ui.separator();
-
-                    match backups {
-                        Ok(backups) if backups.is_empty() => {
-                            ui.add_space(16.0);
-                            ui.centered_and_justified(|ui| {
-                                ui.label(egui::RichText::new("No backups yet").color(muted()));
-                            });
-                        }
-                        Ok(backups) => {
-                            egui::ScrollArea::vertical()
-                                .max_height(360.0)
-                                .show(ui, |ui| {
-                                    for entry in backups {
-                                        ui.horizontal(|ui| {
-                                            ui.vertical(|ui| {
-                                                ui.label(
-                                                    egui::RichText::new(&entry.file_name).strong(),
-                                                );
-                                                ui.horizontal(|ui| {
-                                                    ui.label(
-                                                        egui::RichText::new(format_backup_time(
-                                                            entry.created_at,
-                                                        ))
-                                                        .color(muted()),
-                                                    );
-                                                    ui.label(
-                                                        egui::RichText::new(format_file_size(
-                                                            entry.size_bytes,
-                                                        ))
-                                                        .color(muted()),
-                                                    );
-                                                });
-                                            });
-                                            ui.with_layout(
-                                                egui::Layout::right_to_left(egui::Align::Center),
-                                                |ui| {
-                                                    if ui.button("Restore").clicked() {
-                                                        self.confirm_restore_backup_path =
-                                                            Some(entry.path.clone());
-                                                    }
-                                                },
-                                            );
-                                        });
-                                        ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("backup_list")
+                        .max_height(360.0)
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for entry in backups {
+                                let size = format_file_size(entry.size_bytes);
+                                let selected =
+                                    self.confirm_restore_backup_path.as_ref() == Some(&entry.path);
+                                let row = list_row(
+                                    ui,
+                                    ListRow {
+                                        label: &entry.file_name,
+                                        leading: RowLeading::Icon(egui_phosphor::regular::ARCHIVE),
+                                        trailing: Some(&size),
+                                        selected,
+                                        indent: 0.0,
+                                    },
+                                    egui::Sense::hover(),
+                                )
+                                .on_hover_text(format_backup_time(entry.created_at));
+                                // Restore shows over the size caption on hover or selection.
+                                if selected || ui.rect_contains_pointer(row.rect) {
+                                    let btn = egui::Rect::from_min_max(
+                                        egui::pos2(row.rect.right() - 76.0, row.rect.top() + 2.0),
+                                        egui::pos2(row.rect.right() - 4.0, row.rect.bottom() - 2.0),
+                                    );
+                                    ui.painter().rect_filled(
+                                        btn,
+                                        egui::CornerRadius::same(4),
+                                        if selected { t.selected } else { t.hover },
+                                    );
+                                    if ui.put(btn, egui::Button::new("Restore")).clicked() {
+                                        self.confirm_restore_backup_path = Some(entry.path.clone());
                                     }
-                                });
-                        }
-                        Err(e) => {
-                            ui.label(
-                                egui::RichText::new(format!("Could not read backups: {}", e))
-                                    .color(C_RED),
-                            );
-                        }
-                    }
+                                }
+                            }
+                        });
 
                     if let Some(path) = self.confirm_restore_backup_path.clone() {
-                        ui.add_space(8.0);
-                        ui.group(|ui| {
-                            ui.label(egui::RichText::new("Restore this backup?").strong());
-                            ui.label(
-                                egui::RichText::new(
-                                    path.file_name()
-                                        .and_then(|s| s.to_str())
-                                        .unwrap_or("selected backup"),
-                                )
-                                .color(muted()),
-                            );
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                if ui.button("Restore workspace").clicked() {
-                                    restore_path = Some(path.clone());
-                                }
-                                if ui.button("Cancel").clicked() {
-                                    cancel_restore = true;
-                                }
+                        egui::Frame::NONE
+                            .fill(t.sunken)
+                            .corner_radius(egui::CornerRadius::same(4))
+                            .inner_margin(egui::Margin::symmetric(10, 8))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    egui::RichText::new("Restore this backup?")
+                                        .font(font_semibold(t.fs_body))
+                                        .color(t.text),
+                                );
+                                ui.label(
+                                    egui::RichText::new(
+                                        path.file_name()
+                                            .and_then(|s| s.to_str())
+                                            .unwrap_or("selected backup"),
+                                    )
+                                    .size(t.fs_caption)
+                                    .color(t.muted),
+                                );
+                                ui.horizontal(|ui| {
+                                    if ui.add(danger_button("Restore workspace")).clicked() {
+                                        restore_path = Some(path.clone());
+                                    }
+                                    if ui.add(secondary_button("Cancel")).clicked() {
+                                        cancel_restore = true;
+                                    }
+                                });
                             });
-                        });
                     }
-                });
+                }
+                Err(e) => {
+                    ui.label(
+                        egui::RichText::new(format!("Could not read backups: {}", e))
+                            .color(t.danger),
+                    );
+                }
             });
 
-        self.show_backup_modal = open;
-        if !open || cancel_restore {
+        if res.close_requested {
+            self.show_backup_modal = false;
+        }
+        if res.close_requested || cancel_restore {
             self.confirm_restore_backup_path = None;
         }
         if create_backup {

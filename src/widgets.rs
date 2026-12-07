@@ -1,4 +1,4 @@
-use crate::model::{Environment, Folder, HttpMethod, KvRow, Request};
+use crate::model::{Environment, Folder, HttpMethod, KvRow, Request, Theme};
 use crate::privacy::{is_sensitive_key, mask_secret_value};
 use crate::theme::*;
 use eframe::egui;
@@ -37,7 +37,7 @@ pub fn text_edit_no_frame() -> egui::Frame {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))
 }
 
-/// Square X/close button with a red-tinted hover state.
+/// Square X/close button; neutral on hover, since closing is not destructive.
 pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
     let size = egui::vec2(20.0, 20.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -45,9 +45,9 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
         let hovered = resp.hovered();
         if hovered {
             ui.painter()
-                .rect_filled(rect, egui::CornerRadius::same(5), with_alpha(C_RED, 44));
+                .rect_filled(rect, egui::CornerRadius::same(4), hover());
         }
-        let color = if hovered { C_RED } else { muted() };
+        let color = if hovered { text() } else { muted() };
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
@@ -834,13 +834,6 @@ pub fn render_single_tab(
             );
         }
 
-        // Method as bold colored text. `egui::TextStyle::Button` is
-        // the same style base used by the URL-bar method combobox, so
-        // tabs and URL bar show visually identical method labels (just
-        // different sizes for the context).
-        let mc = method_color(method);
-        let method_str = format!("{}", method);
-        let method_font = egui::FontId::new(10.5, egui::FontFamily::Proportional);
         let method_slot_w = 46.0;
         let mut pad_left = rect.left() + 12.0;
         let mid_y = rect.center().y;
@@ -858,18 +851,7 @@ pub fn render_single_tab(
             );
             pad_left += 14.0;
         }
-        // Paint the text twice — second pass slightly offset — for a
-        // faux-bold effect that matches RichText::strong() in the
-        // URL bar combobox (which uses the same color).
-        for dx in &[0.0_f32, 0.4] {
-            ui.painter().text(
-                egui::pos2(pad_left + dx, mid_y),
-                egui::Align2::LEFT_CENTER,
-                &method_str,
-                method_font.clone(),
-                mc,
-            );
-        }
+        paint_method_tag(ui.painter(), egui::pos2(pad_left, mid_y), method);
 
         let name_x = pad_left + method_slot_w;
         let name_color = if is_active {
@@ -1092,17 +1074,8 @@ pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Respon
     if ui.is_rect_visible(rect) {
         let color = if resp.hovered() { text() } else { muted() };
         if resp.hovered() {
-            ui.painter().rect_filled(
-                rect,
-                egui::CornerRadius::same(6),
-                with_alpha(accent(), if is_light() { 16 } else { 24 }),
-            );
-            ui.painter().rect_stroke(
-                rect.shrink(0.5),
-                egui::CornerRadius::same(6),
-                egui::Stroke::new(1.0_f32, with_alpha(accent(), 64)),
-                egui::StrokeKind::Middle,
-            );
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::same(4), hover());
         }
         ui.painter().text(
             rect.center(),
@@ -1283,6 +1256,247 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
         );
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// What sits in the slot before a `list_row` label.
+pub enum RowLeading<'a> {
+    None,
+    Icon(&'a str),
+    Method(&'a HttpMethod),
+}
+
+pub struct ListRow<'a> {
+    pub label: &'a str,
+    pub leading: RowLeading<'a>,
+    /// Caption text, muted, right-aligned.
+    pub trailing: Option<&'a str>,
+    pub selected: bool,
+    /// 14 per tree level.
+    pub indent: f32,
+}
+
+const ROW_HEIGHT: f32 = 24.0;
+const METHOD_SLOT_W: f32 = 44.0;
+
+/// Allocates and paints one row; the caller adds drag, rename or context menu on the Response.
+pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
+    let enabled = ui.is_enabled();
+    if ui.is_rect_visible(rect) {
+        paint_list_row(ui, rect, &resp, &row, enabled);
+    }
+    if enabled && sense.senses_click() {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
+fn paint_list_row(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    resp: &egui::Response,
+    row: &ListRow<'_>,
+    enabled: bool,
+) {
+    let t = tokens();
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(4);
+    let fill = if row.selected {
+        Some(selection_fill())
+    } else if enabled && resp.is_pointer_button_down_on() {
+        Some(t.pressed)
+    } else if enabled && resp.hovered() {
+        Some(t.hover)
+    } else {
+        None
+    };
+    if let Some(fill) = fill {
+        painter.rect_filled(rect, radius, fill);
+    }
+    if row.selected {
+        let bar = egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 1.0, rect.center().y),
+            egui::vec2(2.0, ROW_HEIGHT - 8.0),
+        );
+        painter.rect_filled(bar, egui::CornerRadius::same(1), t.accent);
+    }
+    if resp.has_focus() {
+        painter.rect_stroke(
+            rect.shrink(0.5),
+            radius,
+            egui::Stroke::new(1.0, t.accent),
+            egui::StrokeKind::Middle,
+        );
+    }
+
+    let mid_y = rect.center().y;
+    let mut x = rect.left() + 8.0 + row.indent;
+    let icon_color = if enabled { t.muted } else { t.placeholder };
+    match row.leading {
+        RowLeading::None => {}
+        RowLeading::Icon(icon) => {
+            painter.text(
+                egui::pos2(x + 10.0, mid_y),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(16.0),
+                icon_color,
+            );
+            x += 20.0 + 6.0;
+        }
+        RowLeading::Method(method) => {
+            paint_method_tag(painter, egui::pos2(x, mid_y), method);
+            x += METHOD_SLOT_W + 6.0;
+        }
+    }
+
+    let mut label_right = rect.right() - 8.0;
+    if let Some(trailing) = row.trailing {
+        let galley = painter.layout_no_wrap(
+            trailing.to_string(),
+            egui::FontId::proportional(t.fs_caption),
+            t.muted,
+        );
+        let pos = egui::pos2(label_right - galley.size().x, mid_y - galley.size().y / 2.0);
+        label_right = pos.x - 8.0;
+        painter.galley(pos, galley, t.muted);
+    }
+
+    let font = egui::FontId::proportional(t.fs_body);
+    let label = elide(row.label, label_right - x, &font, ui);
+    let label_color = if enabled { t.text } else { t.muted };
+    painter.text(
+        egui::pos2(x, mid_y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font,
+        label_color,
+    );
+}
+
+/// Section title in the `section` role; `count` follows in caption size.
+pub fn section_header(ui: &mut egui::Ui, title: &str, count: Option<usize>) -> egui::Response {
+    let t = tokens();
+    if ui.cursor().top() > ui.max_rect().top() + 0.5 {
+        ui.add_space(8.0);
+    }
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let galley =
+            painter.layout_no_wrap(title.to_string(), font_semibold(t.fs_section), t.muted);
+        let title_w = galley.size().x;
+        let pos = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+        painter.galley(pos, galley, t.muted);
+        if let Some(n) = count {
+            painter.text(
+                egui::pos2(rect.left() + title_w + 6.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                n.to_string(),
+                egui::FontId::proportional(t.fs_caption),
+                t.muted,
+            );
+        }
+    }
+    ui.add_space(2.0);
+    resp
+}
+
+/// `section_header` styling as one RichText, for `CollapsingHeader` labels.
+pub fn section_text(title: &str, count: Option<usize>) -> egui::RichText {
+    let t = tokens();
+    let text = match count {
+        Some(n) => format!("{title}  {n}"),
+        None => title.to_string(),
+    };
+    egui::RichText::new(text)
+        .font(font_semibold(t.fs_section))
+        .color(t.muted)
+}
+
+fn method_tag_font() -> egui::FontId {
+    let size = match current_theme() {
+        Theme::Postman => 10.0,
+        Theme::Dark | Theme::Light => 10.5,
+    };
+    font_semibold(size)
+}
+
+/// Method name in its colour, left-aligned in a fixed 44px slot so names line up.
+pub fn method_tag(ui: &mut egui::Ui, method: &HttpMethod) -> egui::Response {
+    let height = ui.spacing().interact_size.y;
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(METHOD_SLOT_W, height), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_method_tag(ui.painter(), rect.left_center(), method);
+    }
+    resp
+}
+
+/// Paints a method tag whose left edge is centred vertically on `left_center`.
+pub fn paint_method_tag(painter: &egui::Painter, left_center: egui::Pos2, method: &HttpMethod) {
+    painter.text(
+        left_center,
+        egui::Align2::LEFT_CENTER,
+        method.to_string(),
+        method_tag_font(),
+        method_color(method),
+    );
+}
+
+/// Returns true when the action button was clicked.
+pub fn empty_state(
+    ui: &mut egui::Ui,
+    icon: &str,
+    title: &str,
+    body: &str,
+    action: Option<&str>,
+) -> bool {
+    let t = tokens();
+    let width = ui.available_width().min(320.0);
+    let mut clicked = false;
+    ui.vertical_centered(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, 0.0),
+            egui::Layout::top_down(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add_space(32.0);
+                ui.label(
+                    egui::RichText::new(icon)
+                        .font(egui::FontId::proportional(28.0))
+                        .color(t.muted),
+                );
+                ui.add_space(12.0);
+                ui.label(
+                    egui::RichText::new(title)
+                        .font(font_semibold(14.0))
+                        .color(t.text),
+                );
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(body)
+                            .font(egui::FontId::proportional(t.fs_body))
+                            .color(t.muted),
+                    )
+                    .wrap(),
+                );
+                if let Some(action) = action {
+                    ui.add_space(16.0);
+                    clicked = ui
+                        .add(primary_button(action).min_size(egui::vec2(0.0, 28.0)))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked();
+                }
+                ui.add_space(32.0);
+            },
+        );
+    });
+    clicked
 }
 
 pub fn folder_matches(folder: &Folder, q: &str) -> bool {
@@ -1823,6 +2037,7 @@ pub fn mask_token(token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{kv_preview_target, normalize_link, reorder_move, short_path, url_at};
+    use crate::model::HttpMethod;
 
     #[test]
     fn kv_preview_target_counts_rows_above_pointer() {
@@ -1999,5 +2214,174 @@ mod tests {
         // Suffix after the ellipsis is a real tail of the original.
         assert!(p.ends_with(&s['…'.len_utf8()..]));
         assert!(s.len() <= '…'.len_utf8() + 47);
+    }
+
+    fn widget_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        add: impl FnMut(&mut egui::Ui),
+    ) -> Vec<egui::epaint::ClippedShape> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut add = add;
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| add(ui));
+        });
+        out.textures_delta.clear();
+        out.shapes
+    }
+
+    fn text_shape<'a>(
+        shapes: &'a [egui::epaint::ClippedShape],
+        text: &str,
+    ) -> Option<&'a egui::epaint::TextShape> {
+        shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == text => Some(t),
+            _ => None,
+        })
+    }
+
+    fn row<'a>(label: &'a str, method: &'a HttpMethod, selected: bool) -> super::ListRow<'a> {
+        super::ListRow {
+            label,
+            leading: super::RowLeading::Method(method),
+            trailing: Some("12 ms"),
+            selected,
+            indent: 14.0,
+        }
+    }
+
+    #[test]
+    fn list_row_is_24px_and_lines_up_method_and_label() {
+        let ctx = egui::Context::default();
+        let mut rects = Vec::new();
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let get = HttpMethod::GET;
+            let options = HttpMethod::OPTIONS;
+            rects.push(super::list_row(ui, row("Users", &get, false), egui::Sense::click()).rect);
+            rects.push(
+                super::list_row(ui, row("Health", &options, false), egui::Sense::click()).rect,
+            );
+        });
+        assert_eq!(rects[0].height(), 24.0);
+        assert_eq!(rects[1].top(), rects[0].bottom());
+        let get = text_shape(&shapes, "GET").expect("GET tag");
+        let options = text_shape(&shapes, "OPTIONS").expect("OPTIONS tag");
+        assert_eq!(get.pos.x, options.pos.x);
+        assert_eq!(get.pos.x, rects[0].left() + 8.0 + 14.0);
+        let users = text_shape(&shapes, "Users").expect("label");
+        let health = text_shape(&shapes, "Health").expect("label");
+        assert_eq!(users.pos.x, get.pos.x + 44.0 + 6.0);
+        assert_eq!(users.pos.x, health.pos.x);
+        let trailing = text_shape(&shapes, "12 ms").expect("trailing");
+        let right = trailing.pos.x + trailing.galley.size().x;
+        assert!((right - (rects[0].right() - 8.0)).abs() < 0.5);
+    }
+
+    #[test]
+    fn list_row_elides_long_label_before_trailing() {
+        let ctx = egui::Context::default();
+        let long = "a very long request name ".repeat(10);
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            let get = HttpMethod::GET;
+            super::list_row(ui, row(&long, &get, false), egui::Sense::click());
+        });
+        let label = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text.ends_with('…') => Some(t),
+                _ => None,
+            })
+            .expect("elided label");
+        let trailing = text_shape(&shapes, "12 ms").expect("trailing");
+        assert!(label.pos.x + label.galley.size().x <= trailing.pos.x - 8.0 + 0.5);
+    }
+
+    #[test]
+    fn selected_row_paints_the_accent_bar() {
+        let ctx = egui::Context::default();
+        let mut rect = egui::Rect::NOTHING;
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            let get = HttpMethod::GET;
+            rect = super::list_row(ui, row("Users", &get, true), egui::Sense::click()).rect;
+        });
+        let bar = shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.rect.width() == 2.0 => Some(r.rect),
+            _ => None,
+        });
+        let bar = bar.expect("selection bar");
+        assert_eq!(bar.left(), rect.left());
+        assert_eq!(bar.height(), 16.0);
+        assert_eq!(bar.center().y, rect.center().y);
+    }
+
+    #[test]
+    fn section_header_is_a_24px_row_with_count() {
+        let ctx = egui::Context::default();
+        let mut rects = Vec::new();
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            rects.push(super::section_header(ui, "Collections", Some(3)).rect);
+            rects.push(super::section_header(ui, "History", None).rect);
+        });
+        assert_eq!(rects[0].height(), 24.0);
+        assert!(rects[1].top() - rects[0].bottom() >= 8.0 + 2.0);
+        let title = text_shape(&shapes, "Collections").expect("title");
+        let count = text_shape(&shapes, "3").expect("count");
+        assert!(count.pos.x >= title.pos.x + title.galley.size().x + 6.0 - 0.5);
+    }
+
+    #[test]
+    fn method_tag_allocates_a_44px_slot() {
+        let ctx = egui::Context::default();
+        let mut rect = egui::Rect::NOTHING;
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            rect = super::method_tag(ui, &HttpMethod::DELETE).rect;
+        });
+        assert_eq!(rect.width(), 44.0);
+        let tag = text_shape(&shapes, "DELETE").expect("tag");
+        assert_eq!(tag.pos.x, rect.left());
+    }
+
+    #[test]
+    fn empty_state_reports_action_click() {
+        let ctx = egui::Context::default();
+        let mut clicked = false;
+        let mut frame = |events| {
+            let mut hit = false;
+            let shapes = widget_frame(&ctx, events, |ui| {
+                hit = super::empty_state(
+                    ui,
+                    egui_phosphor::regular::GLOBE_SIMPLE,
+                    "No environments yet",
+                    "An environment holds variables such as a base URL.",
+                    Some("New environment"),
+                );
+            });
+            clicked |= hit;
+            shapes
+        };
+        let shapes = frame(vec![]);
+        let label = text_shape(&shapes, "New environment").expect("action button");
+        let pos = label.visual_bounding_rect().center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos)]);
+        frame(vec![press(true)]);
+        frame(vec![press(false)]);
+        assert!(clicked);
+        let title = text_shape(&shapes, "No environments yet").expect("title");
+        let c = title.visual_bounding_rect().center().x;
+        assert!((c - 200.0).abs() < 1.0);
     }
 }

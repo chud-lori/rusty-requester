@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
     pub(crate) fn begin_save_draft(&mut self, idx: usize) {
@@ -40,220 +41,140 @@ impl ApiClient {
         if !self.save_draft_open {
             return;
         }
-        let mut open = self.save_draft_open;
         let mut do_save = false;
         let mut do_cancel = false;
         let mut create_folder: Option<(Vec<String>, String)> = None;
+        let t = tokens();
+        let can_save =
+            !self.save_draft_target_path.is_empty() && !self.save_draft_name.trim().is_empty();
 
-        egui::Window::new("save_request_modal")
-            .open(&mut open)
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(true)
-            .default_width(720.0)
-            .default_height(640.0)
-            .min_width(660.0)
-            .min_height(520.0)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.set_min_width(640.0);
-                egui::Frame::NONE
-                    .fill(elevated())
-                    .inner_margin(egui::Margin {
-                        left: 18,
-                        right: 12,
-                        top: 12,
-                        bottom: 12,
-                    })
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    egui::RichText::new("Save request")
-                                        .size(16.0)
-                                        .strong()
-                                        .color(text()),
-                                );
-                                ui.label(
-                                    egui::RichText::new("Choose a collection or folder")
-                                        .size(11.0)
-                                        .color(muted()),
-                                );
-                            });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                egui::RichText::new(egui_phosphor::regular::X)
-                                                    .size(15.0)
-                                                    .color(muted()),
-                                            )
-                                            .fill(egui::Color32::TRANSPARENT)
-                                            .stroke(egui::Stroke::NONE)
-                                            .min_size(egui::vec2(30.0, 30.0)),
-                                        )
-                                        .on_hover_text("Close")
-                                        .clicked()
-                                    {
-                                        do_cancel = true;
+        let res = AppModal::new("save_request_modal", "Save request")
+            .subtitle("Choose a collection or folder")
+            .size(ModalSize::Lg)
+            .show_with_footer(
+                ctx,
+                |ui, _first| {
+                    ui.label(
+                        egui::RichText::new("Request name")
+                            .size(t.fs_body)
+                            .color(t.muted),
+                    );
+                    let name_resp = ui.add(
+                        egui::TextEdit::singleline(&mut self.save_draft_name)
+                            .margin(egui::vec2(8.0, 5.0))
+                            .desired_width(f32::INFINITY),
+                    );
+
+                    let breadcrumb = self.save_draft_breadcrumb();
+                    ui.label(
+                        egui::RichText::new(format!("Save to  {}", breadcrumb))
+                            .size(t.fs_body)
+                            .color(t.text),
+                    );
+
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.save_draft_search)
+                            .hint_text(hint("Search for collection or folder"))
+                            .margin(egui::vec2(8.0, 5.0))
+                            .desired_width(f32::INFINITY),
+                    );
+
+                    egui::Frame::NONE
+                        .fill(t.sunken)
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .inner_margin(4.0)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            egui::ScrollArea::vertical()
+                                .id_salt("save_draft_tree")
+                                .max_height(340.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.spacing_mut().item_spacing.y = 0.0;
+                                    let folders = self.state.folders.clone();
+                                    let query = self.save_draft_search.to_lowercase();
+                                    for f in &folders {
+                                        Self::render_save_tree_row(
+                                            ui,
+                                            f,
+                                            &mut vec![],
+                                            &mut self.save_draft_target_path,
+                                            &query,
+                                        );
                                     }
-                                },
-                            );
+                                    // Ghost row, or the inline creator once clicked.
+                                    if self.save_draft_new_folder_name.is_none() {
+                                        let row = ListRow {
+                                            label: "New folder",
+                                            leading: RowLeading::Icon(egui_phosphor::regular::PLUS),
+                                            trailing: None,
+                                            selected: false,
+                                            indent: 0.0,
+                                        };
+                                        if list_row(ui, row, egui::Sense::click()).clicked() {
+                                            self.save_draft_new_folder_name = Some(String::new());
+                                        }
+                                    }
+                                });
                         });
-                    });
-                ui.painter().line_segment(
-                    [
-                        egui::pos2(ui.min_rect().left(), ui.min_rect().top()),
-                        egui::pos2(ui.min_rect().right(), ui.min_rect().top()),
-                    ],
-                    egui::Stroke::new(1.0_f32, border()),
-                );
-                ui.add_space(14.0);
 
-                // Name
-                ui.label(
-                    egui::RichText::new("Request name")
-                        .size(11.0)
-                        .color(muted()),
-                );
-                let name_resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.save_draft_name)
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add_space(10.0);
-
-                // Breadcrumb
-                let breadcrumb = self.save_draft_breadcrumb();
-                ui.label(
-                    egui::RichText::new(format!("Save to  {}", breadcrumb))
-                        .size(12.0)
-                        .color(text()),
-                );
-                ui.add_space(6.0);
-
-                // Search
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.save_draft_search)
-                        .hint_text(hint("Search for collection or folder"))
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add_space(6.0);
-
-                // Folder tree (scrollable)
-                egui::Frame::NONE
-                    .fill(panel_dark())
-                    .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .corner_radius(egui::CornerRadius::same(6))
-                    .inner_margin(4.0)
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        egui::ScrollArea::vertical()
-                            .id_salt("save_draft_tree")
-                            .max_height(340.0)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                let folders = self.state.folders.clone();
-                                let query = self.save_draft_search.to_lowercase();
-                                for f in &folders {
-                                    Self::render_save_tree_row(
-                                        ui,
-                                        f,
-                                        &mut vec![],
-                                        &mut self.save_draft_target_path,
-                                        &query,
-                                    );
-                                }
-                            });
-                    });
-
-                ui.add_space(8.0);
-
-                // New folder — either show the "+ New folder" button or,
-                // if the user clicked it, an inline input with Create/Cancel.
-                let mut cancel_new_folder = false;
-                if let Some(name) = self.save_draft_new_folder_name.as_mut() {
-                    let target_path_snapshot = self.save_draft_target_path.clone();
-                    ui.horizontal(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(name)
-                                .hint_text(hint("New folder name"))
-                                .desired_width(260.0),
-                        );
-                        let enabled = !name.trim().is_empty();
-                        if ui
-                            .add_enabled(
-                                enabled,
-                                egui::Button::new(
-                                    egui::RichText::new("Create").color(egui::Color32::WHITE),
+                    let mut cancel_new_folder = false;
+                    if let Some(name) = self.save_draft_new_folder_name.as_mut() {
+                        let target_path_snapshot = self.save_draft_target_path.clone();
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(name)
+                                    .hint_text(hint("New folder name"))
+                                    .margin(egui::vec2(8.0, 5.0))
+                                    .desired_width(260.0),
+                            );
+                            let enabled = !name.trim().is_empty();
+                            if ui
+                                .add_enabled(
+                                    enabled,
+                                    primary_button("Create").min_size(FOOTER_BUTTON),
                                 )
-                                .fill(if enabled { accent() } else { elevated() })
-                                .min_size(egui::vec2(72.0, 26.0)),
-                            )
-                            .clicked()
-                        {
-                            create_folder =
-                                Some((target_path_snapshot.clone(), name.trim().to_string()));
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel_new_folder = true;
-                        }
-                    });
-                } else if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new("+ New folder")
-                                .size(12.0)
-                                .color(accent()),
-                        )
-                        .fill(egui::Color32::TRANSPARENT)
-                        .stroke(egui::Stroke::NONE),
-                    )
-                    .clicked()
-                {
-                    self.save_draft_new_folder_name = Some(String::new());
-                }
-                if cancel_new_folder {
-                    self.save_draft_new_folder_name = None;
-                }
-
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(8.0);
-
-                // Save / Cancel
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Cancel").clicked() {
-                        do_cancel = true;
+                                .clicked()
+                            {
+                                create_folder =
+                                    Some((target_path_snapshot.clone(), name.trim().to_string()));
+                            }
+                            if ui
+                                .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                                .clicked()
+                            {
+                                cancel_new_folder = true;
+                            }
+                        });
                     }
-                    let can_save = !self.save_draft_target_path.is_empty()
-                        && !self.save_draft_name.trim().is_empty();
-                    let save_btn = egui::Button::new(
-                        egui::RichText::new("Save")
-                            .color(egui::Color32::WHITE)
-                            .strong(),
-                    )
-                    .fill(if can_save { accent() } else { elevated() })
-                    .min_size(egui::vec2(80.0, 28.0));
-                    if ui.add_enabled(can_save, save_btn).clicked() {
+                    if cancel_new_folder {
+                        self.save_draft_new_folder_name = None;
+                    }
+
+                    if self.save_draft_name_focus_pending {
+                        name_resp.request_focus();
+                        self.save_draft_name_focus_pending = false;
+                    }
+                },
+                |ui| {
+                    if ui
+                        .add_enabled(can_save, primary_button("Save").min_size(FOOTER_BUTTON))
+                        .clicked()
+                    {
                         do_save = true;
                     }
-                });
-
-                ui.input(|i| {
-                    if i.key_pressed(egui::Key::Escape) {
+                    if ui
+                        .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                        .clicked()
+                    {
                         do_cancel = true;
                     }
-                });
-
-                if self.save_draft_name_focus_pending {
-                    name_resp.request_focus();
-                    self.save_draft_name_focus_pending = false;
-                }
-            });
-        self.save_draft_open = open;
+                },
+            );
+        if res.close_requested {
+            self.save_draft_open = false;
+        }
 
         // Create the new folder outside the UI closure to avoid borrow
         // conflicts (we were holding `&self.state.folders` immutably while
@@ -349,51 +270,14 @@ impl ApiClient {
             return;
         }
 
-        let depth = path.len();
-        let is_selected = *target == this_path;
-        let row_h = 28.0;
-        let indent = 14.0 * depth as f32 + 8.0;
-
-        let (rect, resp) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), row_h),
-            egui::Sense::click(),
-        );
-        if ui.is_rect_visible(rect) {
-            let bg = if resp.hovered() {
-                elevated()
-            } else {
-                egui::Color32::TRANSPARENT
-            };
-            ui.painter()
-                .rect_filled(rect, egui::CornerRadius::same(4), bg);
-            if is_selected {
-                ui.painter().line_segment(
-                    [
-                        egui::pos2(rect.left() + 1.5, rect.top() + 4.0),
-                        egui::pos2(rect.left() + 1.5, rect.bottom() - 4.0),
-                    ],
-                    egui::Stroke::new(3.0_f32, accent()),
-                );
-            }
-            let icon_x = rect.left() + indent;
-            let text_y = rect.center().y;
-            let icon_color = if is_selected { accent() } else { muted() };
-            ui.painter().text(
-                egui::pos2(icon_x + 7.0, text_y),
-                egui::Align2::CENTER_CENTER,
-                egui_phosphor::regular::FOLDER_SIMPLE,
-                egui::FontId::proportional(14.0),
-                icon_color,
-            );
-            ui.painter().text(
-                egui::pos2(icon_x + 22.0, text_y),
-                egui::Align2::LEFT_CENTER,
-                &folder.name,
-                egui::FontId::proportional(13.0),
-                text(),
-            );
-        }
-        if resp.clicked() {
+        let row = ListRow {
+            label: &folder.name,
+            leading: RowLeading::Icon(egui_phosphor::regular::FOLDER_SIMPLE),
+            trailing: None,
+            selected: *target == this_path,
+            indent: 14.0 * path.len() as f32,
+        };
+        if list_row(ui, row, egui::Sense::click()).clicked() {
             *target = this_path.clone();
         }
 
@@ -545,52 +429,53 @@ impl ApiClient {
             draft_url
         };
 
-        let mut open = true;
-        egui::Window::new("Save changes?")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .fixed_size([380.0, 0.0])
-            .show(ctx, |ui| {
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} has unsaved changes. Save these changes to avoid losing your work.",
-                        display_url
-                    ))
-                    .color(text())
-                    .size(13.0),
-                );
-                ui.add_space(16.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Don't save").clicked() {
-                        self.close_tab_force(idx);
-                        self.confirm_close_draft_idx = None;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let save_btn = ui.add(
-                            egui::Button::new(
-                                egui::RichText::new("Save changes").color(egui::Color32::WHITE),
+        let t = tokens();
+        let (mut dont_save, mut save, mut cancel) = (false, false, false);
+        let res = AppModal::new("confirm_close_draft", "Save changes?")
+            .size(ModalSize::Sm)
+            .show_with_footer(
+                ctx,
+                |ui, _first| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} has unsaved changes. Save these changes to avoid losing your work.",
+                            display_url
+                        ))
+                        .color(t.text)
+                        .size(t.fs_body),
+                    );
+                },
+                |ui| {
+                    save = ui
+                        .add(primary_button("Save changes").min_size(FOOTER_BUTTON))
+                        .clicked();
+                    cancel = ui
+                        .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                        .clicked();
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        dont_save = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("Don't save")
+                                        .font(font_medium(t.fs_body))
+                                        .color(t.danger),
+                                )
+                                .min_size(FOOTER_BUTTON),
                             )
-                            .fill(accent()),
-                        );
-                        if save_btn.clicked() {
-                            self.confirm_close_draft_idx = None;
-                            self.begin_save_draft(idx);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.confirm_close_draft_idx = None;
-                        }
+                            .clicked();
                     });
-                });
-            });
-        if !open {
+                },
+            );
+        if dont_save {
+            self.close_tab_force(idx);
             self.confirm_close_draft_idx = None;
         }
-        // Esc dismisses the modal as Cancel — don't lose the draft,
-        // don't save, just put the user back where they were.
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if save {
+            self.confirm_close_draft_idx = None;
+            self.begin_save_draft(idx);
+        }
+        // Esc and the backdrop count as Cancel: keep the draft, save nothing.
+        if cancel || res.close_requested {
             self.confirm_close_draft_idx = None;
         }
     }
