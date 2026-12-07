@@ -77,7 +77,7 @@ fn auth_field_row(
                             .hint_text(hint(placeholder))
                             .password(password)
                             .text_color(text())
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -123,7 +123,7 @@ fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> eg
 }
 
 impl ApiClient {
-    pub(crate) fn render_central(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_central(&mut self, ui: &mut egui::Ui) {
         let theme_bg = crate::theme::palette_for(self.effective_theme()).bg;
         egui::CentralPanel::default()
             .frame(
@@ -131,7 +131,7 @@ impl ApiClient {
                     .fill(theme_bg)
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
-            .show(ctx, |ui| {
+            .show_inside(ui, |ui| {
                 // Defensive floor: paint the full panel rect with the
                 // theme bg BEFORE any children render. Without this, if
                 // any child widget (scroll track, code editor, etc.)
@@ -311,8 +311,8 @@ impl ApiClient {
                         egui::vec2(scroll_width, bar_height),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            // egui 0.29's horizontal-only ScrollArea reads
-                            // `raw_scroll_delta.x` — a regular mouse wheel
+                            // egui's horizontal-only ScrollArea reads
+                            // `smooth_scroll_delta.x` — a regular mouse wheel
                             // produces y-only delta, so without help the
                             // strip won't scroll on wheel. When the
                             // pointer is over this region and only a
@@ -321,8 +321,9 @@ impl ApiClient {
                             // it as horizontal scroll.
                             if ui.rect_contains_pointer(ui.max_rect()) {
                                 ui.ctx().input_mut(|i| {
-                                    if i.raw_scroll_delta.x == 0.0 && i.raw_scroll_delta.y != 0.0 {
-                                        i.raw_scroll_delta = egui::vec2(i.raw_scroll_delta.y, 0.0);
+                                    if i.smooth_scroll_delta.x == 0.0
+                                        && i.smooth_scroll_delta.y != 0.0
+                                    {
                                         i.smooth_scroll_delta =
                                             egui::vec2(i.smooth_scroll_delta.y, 0.0);
                                     }
@@ -417,7 +418,7 @@ impl ApiClient {
                                                         &mut self.rename_request_text,
                                                     )
                                                     .desired_width(inner.width())
-                                                    .frame(false)
+                                                    .frame(text_edit_no_frame())
                                                     .text_color(text())
                                                     .font(egui::FontId::new(
                                                         12.0,
@@ -661,7 +662,7 @@ impl ApiClient {
                                 "https://api.example.com/endpoint  (or paste a cURL command)",
                             ))
                             .font(egui::TextStyle::Monospace)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     );
                     if url_edit.changed() {
                         let trimmed = self.editing_url.trim_start();
@@ -1037,13 +1038,13 @@ impl ApiClient {
                 let s = s.as_str();
                 let mut job = build_json_layout_job_content_only_with_search(s, "");
                 job.wrap.max_width = wrap_width;
-                ui.fonts(|f| f.layout_job(job))
+                ui.fonts_mut(|f| f.layout_job(job))
             };
             if ui
                 .add_sized(
                     [ui.available_width(), avail_h],
                     egui::TextEdit::multiline(&mut self.editing_body)
-                        .frame(false)
+                        .frame(text_edit_no_frame())
                         .hint_text(hint("Request body (JSON, text, ...)"))
                         .font(egui::TextStyle::Monospace)
                         .layouter(&mut layouter),
@@ -1567,7 +1568,7 @@ impl ApiClient {
                             .id(id_salt.with((i, "var")))
                             .hint_text(if is_ghost { "var_name" } else { "" })
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1608,7 +1609,7 @@ impl ApiClient {
                             .hint_text(if expr_enabled && is_ghost { hint } else { "" })
                             .interactive(expr_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1809,7 +1810,7 @@ impl ApiClient {
                             })
                             .interactive(expr_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1854,7 +1855,7 @@ impl ApiClient {
                             })
                             .interactive(expected_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1968,7 +1969,7 @@ impl ApiClient {
                                         )
                                         .desired_rows(4)
                                         .desired_width(f32::INFINITY)
-                                        .frame(false),
+                                        .frame(text_edit_no_frame()),
                                 )
                             })
                             .inner;

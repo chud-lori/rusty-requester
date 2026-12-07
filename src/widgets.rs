@@ -31,6 +31,12 @@ pub fn substitute_kvs(rows: &[KvRow], env: Option<&Environment>) -> Vec<KvRow> {
         .collect()
 }
 
+/// Borderless `TextEdit` frame. A custom frame replaces the text margin, so this
+/// keeps egui's default `Margin::symmetric(4, 2)`.
+pub fn text_edit_no_frame() -> egui::Frame {
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))
+}
+
 /// Square X/close button with a red-tinted hover state.
 pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
     let size = egui::vec2(20.0, 20.0);
@@ -85,7 +91,7 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
     if show_dot && ui.is_rect_visible(resp.rect) {
         let font = egui::FontId::new(13.0, egui::FontFamily::Proportional);
         let label_w = ui
-            .fonts(|f| f.layout_no_wrap(label.to_string(), font, egui::Color32::WHITE))
+            .fonts_mut(|f| f.layout_no_wrap(label.to_string(), font, egui::Color32::WHITE))
             .size()
             .x;
         let dot_x = resp.rect.center().x + (label_w / 2.0) + 8.0;
@@ -114,7 +120,7 @@ pub fn elide(text: &str, max_width: f32, font: &egui::FontId, ui: &egui::Ui) -> 
         return String::new();
     }
     let measure = |s: &str| {
-        ui.fonts(|f| f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE))
+        ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE))
             .size()
             .x
     };
@@ -400,7 +406,7 @@ pub fn render_kv_table(
             .min(row_count - 2)
     });
     let order: Vec<usize> = (0..row_count)
-        .filter(|&i| drag.as_ref().map_or(true, |d| d.from != i))
+        .filter(|&i| drag.as_ref().is_none_or(|d| d.from != i))
         .collect();
     let mut centers: Vec<f32> = Vec::new();
     let mut slot = 0usize;
@@ -531,7 +537,7 @@ pub fn render_kv_table(
                                 .id(id_salt.with((i, "key")))
                                 .hint_text(if is_last_blank { hint("Key") } else { hint("") })
                                 .text_color(text_color)
-                                .frame(false),
+                                .frame(text_edit_no_frame()),
                         );
                         if key_resp.changed() {
                             sanitize_pasted(&mut row.key);
@@ -552,7 +558,7 @@ pub fn render_kv_table(
                                 })
                                 .text_color(text_color)
                                 .password(sensitive_value)
-                                .frame(false),
+                                .frame(text_edit_no_frame()),
                         );
                         if val_resp.changed() {
                             sanitize_pasted(&mut row.value);
@@ -572,7 +578,7 @@ pub fn render_kv_table(
                                         hint("")
                                     })
                                     .text_color(text_color)
-                                    .frame(false),
+                                    .frame(text_edit_no_frame()),
                             );
                             if desc_resp.changed() {
                                 sanitize_pasted(&mut row.description);
@@ -1190,7 +1196,7 @@ pub fn link_aware_text(
     let output = ui
         .allocate_ui_with_layout(size, layout, |ui| text_edit.min_size(size).show(ui))
         .inner;
-    let resp = output.response;
+    let resp = output.response.response;
     let Some(pointer) = resp.hover_pos() else {
         return resp;
     };
@@ -1845,8 +1851,8 @@ mod tests {
             ..Default::default()
         };
         let mut changed = false;
-        let out = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show_inside(ui, |ui| {
                 changed = super::render_kv_table(ui, "Params", rows, true);
             });
         });

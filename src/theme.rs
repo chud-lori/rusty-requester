@@ -372,7 +372,7 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     set_active_theme(theme);
     let p = palette_for(theme);
     let a = accent();
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     style.visuals.window_fill = p.bg;
     style.visuals.panel_fill = p.bg;
     // Every background-colour field egui exposes, coerced into our palette.
@@ -503,7 +503,7 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     ]
     .into();
 
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 
     // Phosphor icon font — register once so icon glyphs resolve
     // inside any Proportional text (labels, buttons, RichText).

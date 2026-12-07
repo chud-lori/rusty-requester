@@ -570,7 +570,7 @@ impl ApiClient {
                                     egui::TextEdit::singleline(&mut self.body_search_query)
                                         .id(search_id)
                                         .hint_text(hint("Find"))
-                                        .frame(false),
+                                        .frame(text_edit_no_frame()),
                                 );
                                 if self.body_search_focus_pending {
                                     self.body_search_focus_pending = false;
@@ -915,7 +915,7 @@ impl ApiClient {
                                                         Some(active_match),
                                                     );
                                                 job.wrap.max_width = f32::INFINITY;
-                                                ui.fonts(|f| f.layout_job(job))
+                                                ui.fonts_mut(|f| f.layout_job(job))
                                             };
                                         let editor_size = egui::vec2(
                                             text_w.min(ui.available_width().max(0.0)),
@@ -925,7 +925,7 @@ impl ApiClient {
                                             ui,
                                             editor_size,
                                             egui::TextEdit::multiline(&mut buf)
-                                                .frame(false)
+                                                .frame(text_edit_no_frame())
                                                 .desired_width(f32::INFINITY)
                                                 .font(egui::TextStyle::Monospace)
                                                 .layouter(&mut layouter),
@@ -986,7 +986,7 @@ impl ApiClient {
                                     ui.add_sized(
                                         editor_size,
                                         egui::TextEdit::multiline(&mut buf)
-                                            .frame(false)
+                                            .frame(text_edit_no_frame())
                                             .desired_width(editor_size.x),
                                     );
                                 }
@@ -1010,7 +1010,7 @@ impl ApiClient {
                                                     Some(active_match),
                                                 );
                                             job.wrap.max_width = f32::INFINITY;
-                                            ui.fonts(|f| f.layout_job(job))
+                                            ui.fonts_mut(|f| f.layout_job(job))
                                         };
                                     let editor_size = egui::vec2(
                                         ui.available_width().max(0.0),
@@ -1020,7 +1020,7 @@ impl ApiClient {
                                         ui,
                                         editor_size,
                                         egui::TextEdit::multiline(&mut buf)
-                                            .frame(false)
+                                            .frame(text_edit_no_frame())
                                             .desired_width(f32::INFINITY)
                                             .font(egui::TextStyle::Monospace)
                                             .layouter(&mut layouter),
@@ -1753,7 +1753,7 @@ fn render_event_row(ui: &mut egui::Ui, idx: usize, ev: &crate::sse::SseEvent, to
                     ui.add_sized(
                         egui::vec2(ui.available_width(), h),
                         egui::TextEdit::multiline(&mut data_ref)
-                            .frame(false)
+                            .frame(text_edit_no_frame())
                             .desired_width(f32::INFINITY)
                             .font(egui::TextStyle::Monospace),
                     );

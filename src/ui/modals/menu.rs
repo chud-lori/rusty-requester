@@ -6,7 +6,7 @@ impl ApiClient {
     /// bar, so we render our own strip here. Keeps the same items
     /// regardless of OS so behavior is consistent.
     #[cfg(not(target_os = "macos"))]
-    pub(crate) fn render_menu_bar(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_menu_bar(&mut self, ui: &mut egui::Ui) {
         // Actions flow out of the closures via mutable flags so we can
         // react after the panel closes (avoids borrow conflicts with
         // `self` inside the menu closures).
@@ -26,105 +26,105 @@ impl ApiClient {
         let mut action_show_about = false;
         let mut action_quit = false;
 
-        egui::TopBottomPanel::top("menu_bar")
+        egui::Panel::top("menu_bar")
             .frame(
                 egui::Frame::NONE
                     .fill(panel_dark())
                     .inner_margin(egui::Margin::symmetric(4, 2)),
             )
-            .show(ctx, |ui| {
-                egui::menu::bar(ui, |ui| {
+            .show_inside(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("File", |ui| {
                         if ui.button("New Request").clicked() {
                             action_new_request = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("New Collection").clicked() {
                             action_new_collection = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Import collection file…").clicked() {
                             action_import = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Paste cURL command…").clicked() {
                             action_paste_curl = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Create Workspace Backup").clicked() {
                             action_create_backup = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Backups…").clicked() {
                             action_open_backups = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Workspace Sync…").clicked() {
                             action_open_sync = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Export all as JSON…").clicked() {
                             action_export_json = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Export all as YAML…").clicked() {
                             action_export_yaml = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Quit").clicked() {
                             action_quit = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
 
                     ui.menu_button("View", |ui| {
                         if ui.button("Toggle code snippet panel").clicked() {
                             action_toggle_snippet = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
 
                     ui.menu_button("Request", |ui| {
                         if ui.button("Collection Runner…").clicked() {
                             action_open_runner = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
 
                     ui.menu_button("Settings", |ui| {
                         if ui.button("Preferences…").clicked() {
                             action_open_settings = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Environments…").clicked() {
                             action_open_env = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
 
                     ui.menu_button("Help", |ui| {
                         if ui.button("About Rusty Requester").clicked() {
                             action_show_about = true;
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if ui.button("Open GitHub repo").clicked() {
-                            ctx.open_url(egui::OpenUrl {
+                            ui.ctx().open_url(egui::OpenUrl {
                                 url: "https://github.com/chud-lori/rusty-requester".to_string(),
                                 new_tab: true,
                             });
-                            ui.close_menu();
+                            ui.close();
                         }
                         if ui.button("Report an issue").clicked() {
-                            ctx.open_url(egui::OpenUrl {
+                            ui.ctx().open_url(egui::OpenUrl {
                                 url: "https://github.com/chud-lori/rusty-requester/issues"
                                     .to_string(),
                                 new_tab: true,
                             });
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 });
@@ -188,7 +188,7 @@ impl ApiClient {
             self.show_about_modal = true;
         }
         if action_quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 }

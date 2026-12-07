@@ -96,7 +96,7 @@ impl ApiClient {
                             ui.add(
                                 egui::TextEdit::multiline(&mut curl_cmd.to_string())
                                     .font(egui::FontId::monospace(11.5))
-                                    .frame(false)
+                                    .frame(text_edit_no_frame())
                                     .desired_width(f32::INFINITY)
                                     .desired_rows(2)
                                     .interactive(false),

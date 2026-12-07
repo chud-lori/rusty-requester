@@ -12,10 +12,10 @@ use eframe::egui;
 use uuid::Uuid;
 
 impl ApiClient {
-    pub(crate) fn render_sidebar(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("sidebar")
-            .default_width(320.0)
-            .width_range(320.0..=320.0)
+    pub(crate) fn render_sidebar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("sidebar")
+            .default_size(320.0)
+            .size_range(320.0..=320.0)
             .resizable(false)
             // Re-enabled — we now paint the sidebar with `panel_dark()`
             // (elevated card) which is BRIGHTER than the central canvas
@@ -39,7 +39,7 @@ impl ApiClient {
                         bottom: 10,
                     }),
             )
-            .show(ctx, |ui| {
+            .show_inside(ui, |ui| {
                 // Defensive floor — paint the full sidebar rect before any
                 // children, so scroll tracks / code editors etc. don't
                 // surface with egui-default near-black fills. Uses
@@ -378,7 +378,7 @@ impl ApiClient {
                                 [search_w, 22.0],
                                 egui::TextEdit::singleline(&mut self.search_query)
                                     .hint_text(hint("Search requests"))
-                                    .frame(false),
+                                    .frame(text_edit_no_frame()),
                             );
                             if self.focus_search_next_frame {
                                 self.focus_search_next_frame = false;
@@ -862,9 +862,8 @@ impl ApiClient {
                     let edit_resp = ui.put(
                         inner,
                         egui::TextEdit::singleline(&mut self.rename_request_text)
-                            .margin(egui::Margin::symmetric(4, 0))
                             .desired_width(inner.width())
-                            .frame(false)
+                            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 0)))
                             .text_color(text())
                             .vertical_align(egui::Align::Center)
                             .font(egui::FontId::new(12.5, egui::FontFamily::Proportional)),
@@ -1057,7 +1056,7 @@ impl ApiClient {
                         .font(egui::TextStyle::Body)
                         .text_color(text())
                         .vertical_align(egui::Align::Center)
-                        .frame(false),
+                        .frame(text_edit_no_frame()),
                 );
                 // Same held-until-focused handoff as the request rename.
                 if self.folder_rename_focus_pending {
@@ -1421,7 +1420,7 @@ mod rename_caret_tests {
             crate::model::Theme::Dark,
         ] {
             crate::theme::apply_style(&ctx, theme);
-            let caret = ctx.style().visuals.text_cursor.stroke;
+            let caret = ctx.global_style().visuals.text_cursor.stroke;
             assert_eq!(caret.color, crate::theme::accent());
             assert!(caret.width >= 2.0);
         }
@@ -1433,14 +1432,14 @@ mod rename_caret_tests {
         let mut text = "http://127.0.0.1:6000/api/v1/web/neighbourhoods/bedok".to_string();
         let mut id = egui::Id::NULL;
         for frame in 0..2 {
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
                     let resp = ui.text_edit_singleline(&mut text);
                     id = resp.id;
                     if frame == 0 {
                         resp.request_focus();
                     } else {
-                        crate::widgets::caret_at_end(ctx, resp.id, &text);
+                        crate::widgets::caret_at_end(ui.ctx(), resp.id, &text);
                     }
                 });
             });

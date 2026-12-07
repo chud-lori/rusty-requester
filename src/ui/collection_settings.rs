@@ -647,7 +647,7 @@ fn framed_text_field(
                 [ui.available_width(), 22.0],
                 egui::TextEdit::singleline(value)
                     .hint_text(hint(placeholder))
-                    .frame(false)
+                    .frame(crate::widgets::text_edit_no_frame())
                     .desired_width(f32::INFINITY),
             )
         })
