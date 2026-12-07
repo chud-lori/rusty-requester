@@ -120,9 +120,11 @@ mod tests {
             ..Default::default()
         };
         let mut choice = None;
-        let _ = ctx.run(input, |ctx| {
-            choice = confirm_delete_folder_dialog(ctx, "c", 3);
-        });
+        ctx.run_ui(input, |ui| {
+            choice = confirm_delete_folder_dialog(ui.ctx(), "c", 3);
+        })
+        .textures_delta
+        .clear();
         choice
     }
 
@@ -139,18 +141,22 @@ mod tests {
     #[test]
     fn dialog_stays_open_without_a_choice_and_enter_does_not_delete() {
         let ctx = egui::Context::default();
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            assert_eq!(confirm_delete_folder_dialog(ctx, "c", 3), None);
-        });
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(confirm_delete_folder_dialog(ui.ctx(), "c", 3), None);
+        })
+        .textures_delta
+        .clear();
         assert_eq!(press(&ctx, egui::Key::Enter), None);
     }
 
     #[test]
     fn escape_cancels() {
         let ctx = egui::Context::default();
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            confirm_delete_folder_dialog(ctx, "c", 3);
-        });
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            confirm_delete_folder_dialog(ui.ctx(), "c", 3);
+        })
+        .textures_delta
+        .clear();
         assert_eq!(press(&ctx, egui::Key::Escape), Some(false));
     }
 }
