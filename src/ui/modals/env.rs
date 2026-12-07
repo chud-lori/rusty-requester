@@ -346,7 +346,7 @@ enum EnvTab {
     Compare,
 }
 
-/// 28x28 trash icon: muted at rest, danger on hover. Deletes at once, as before.
+/// Danger colour on hover only; the delete it triggers has no confirm step.
 fn trash_button(ui: &mut egui::Ui) -> egui::Response {
     let t = tokens();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());

@@ -78,7 +78,6 @@ impl ApiClient {
                              is untouched. You'll see a live log while it runs.",
                         );
                     } else {
-                        // Windows: show the install command so the user can paste it themselves.
                         note(ui, "One-line installer — paste into your terminal to update:");
                         egui::Frame::NONE
                             .fill(t.sunken)
@@ -111,7 +110,6 @@ impl ApiClient {
                     }
                 },
                 |ui| {
-                    // macOS / Linux run the install script in-process; Windows only copies the command.
                     if in_app_ok
                         && ui
                             .add(primary_button("Update now").min_size(FOOTER_BUTTON))

@@ -153,7 +153,7 @@ impl ApiClient {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let v = self.sidebar_view;
                     let tab_size = egui::vec2(130.0, 24.0);
-                    // Button::fill overrides every state in egui 0.38, so the hover fill comes from visuals.
+                    // Button::fill paints every state, so the hover fill comes from visuals.
                     let add_tab = |ui: &mut egui::Ui, btn: egui::Button<'_>| {
                         ui.scope(|ui| {
                             let w = &mut ui.visuals_mut().widgets;

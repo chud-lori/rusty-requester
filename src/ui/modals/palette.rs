@@ -59,7 +59,6 @@ impl ApiClient {
             }
         }
 
-        // No dim backdrop: VS Code / Raycast style, a shadowed floating panel carries the depth.
         let t = tokens();
         let resp = palette_modal("command_palette", ctx, |ui| {
             let query_resp = palette_search(
@@ -225,7 +224,7 @@ struct PaletteEntry {
     request_id: String,
     name: String,
     method: HttpMethod,
-    /// "Personal / api-v2 · https://…" — the row's hover text.
+    /// "Personal / api-v2 · https://…", the row's hover text.
     breadcrumb: String,
     /// "Personal / api-v2", the row's trailing caption.
     collection: String,
@@ -301,7 +300,7 @@ fn fuzzy_contains(haystack: &str, needle: &str) -> bool {
 // Twelve 24px rows before the result list scrolls.
 const PALETTE_LIST_H: f32 = 12.0 * 24.0;
 
-/// Shared ⌘P / ⇧⌘P shell: a Modal with no dim, 80px from the top, hairline + shadow.
+/// Shared ⌘P / ⇧⌘P shell: no dim backdrop, so the shadow carries the depth.
 fn palette_modal(
     id_salt: &str,
     ctx: &egui::Context,

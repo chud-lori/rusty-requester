@@ -224,7 +224,7 @@ impl<'a> AppModal<'a> {
 /// Footer button size, shared so every modal's buttons line up.
 pub const FOOTER_BUTTON: egui::Vec2 = egui::vec2(72.0, 28.0);
 
-/// Neutral 28x28 X: muted at rest, text on a hover fill. Not red, it is not destructive.
+/// Neutral X, not red: closing is not destructive.
 fn close_button(ui: &mut egui::Ui) -> egui::Response {
     let t = tokens();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
