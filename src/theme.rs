@@ -7,7 +7,6 @@ pub const C_ORANGE: egui::Color32 = egui::Color32::from_rgb(245, 158, 11); // #F
 pub const C_RED: egui::Color32 = egui::Color32::from_rgb(220, 38, 38); // #DC2626
 
 /// One theme's colours, effects and type scale; read through `tokens()`.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 #[derive(Clone, Copy)]
 pub struct Tokens {
     pub canvas: egui::Color32,
@@ -197,12 +196,6 @@ pub fn accent() -> egui::Color32 {
     tokens().accent
 }
 
-/// The accent when it is used as text on a panel or the canvas.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
-pub fn accent_text() -> egui::Color32 {
-    tokens().accent_text
-}
-
 /// Premultiplies in linear space, as egui 0.29's `from_rgba_unmultiplied` did; the
 /// gamma-space version egui uses since 0.31 renders low-alpha tints much fainter.
 pub fn with_alpha(color: egui::Color32, alpha: u8) -> egui::Color32 {
@@ -242,7 +235,6 @@ pub fn selection_fill() -> egui::Color32 {
 }
 
 /// List-row and ghost-button hover fill.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn hover() -> egui::Color32 {
     tokens().hover
 }
@@ -263,7 +255,6 @@ pub fn success_green() -> egui::Color32 {
 }
 
 /// Warning amber readable on panels and selected rows.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn warning() -> egui::Color32 {
     tokens().warning
 }
@@ -378,7 +369,6 @@ pub fn font_semibold(size: f32) -> egui::FontId {
 }
 
 /// A button whose fill and label follow the theme in every state; add it with `ui.add`.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub struct ThemedButton<'a> {
     button: egui::Button<'a>,
     rest: egui::Color32,
@@ -387,7 +377,6 @@ pub struct ThemedButton<'a> {
     label: egui::Color32,
 }
 
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 impl ThemedButton<'_> {
     pub fn min_size(mut self, min_size: egui::Vec2) -> Self {
         self.button = self.button.min_size(min_size);
@@ -409,7 +398,6 @@ impl egui::Widget for ThemedButton<'_> {
     }
 }
 
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 fn themed_button(
     label: &str,
     rest: egui::Color32,
@@ -428,7 +416,6 @@ fn themed_button(
 }
 
 /// The one main action of a view: accent fill, white label.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn primary_button(label: &str) -> ThemedButton<'static> {
     let t = tokens();
     themed_button(
@@ -441,14 +428,12 @@ pub fn primary_button(label: &str) -> ThemedButton<'static> {
 }
 
 /// A button that must read as a button at rest: input fill, text label.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn secondary_button(label: &str) -> ThemedButton<'static> {
     let t = tokens();
     themed_button(label, t.input, t.selected, t.pressed, t.text)
 }
 
 /// A destructive action: danger fill, white label.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn danger_button(label: &str) -> ThemedButton<'static> {
     let t = tokens();
     themed_button(
