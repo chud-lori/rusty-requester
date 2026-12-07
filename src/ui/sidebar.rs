@@ -26,17 +26,15 @@ impl ApiClient {
             .frame(
                 egui::Frame::NONE
                     .fill(panel_dark())
-                    // Asymmetric: less right-padding so sidebar content
-                    // butts close to the (invisible) boundary with central.
                     // On macOS, extra top padding so the traffic-light
                     // window controls — now overlaid on our chrome via
                     // `set_macos_titlebar_transparent` — don't collide
                     // with the "Rusty Requester" header row.
                     .inner_margin(egui::Margin {
-                        left: 10,
-                        right: 4,
-                        top: if cfg!(target_os = "macos") { 32 } else { 10 },
-                        bottom: 10,
+                        left: 12,
+                        right: 12,
+                        top: if cfg!(target_os = "macos") { 32 } else { 12 },
+                        bottom: 12,
                     }),
             )
             .show(ui, |ui| {
@@ -59,8 +57,7 @@ impl ApiClient {
                     ui.vertical(|ui| {
                         ui.label(
                             egui::RichText::new("Rusty Requester")
-                                .size(15.0)
-                                .strong()
+                                .font(font_semibold(tokens().fs_title))
                                 .color(text()),
                         );
                         // Baked-in build version + optional
@@ -71,7 +68,7 @@ impl ApiClient {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             ui.label(
                                 egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                                    .size(10.5)
+                                    .size(tokens().fs_caption)
                                     .color(muted()),
                             );
                             if let Some(latest) = self.update_available.clone() {
@@ -95,9 +92,9 @@ impl ApiClient {
                                         ))
                                         .size(10.0)
                                         .strong()
-                                        .color(egui::Color32::WHITE),
+                                        .color(tokens().on_accent),
                                     )
-                                    .fill(accent())
+                                    .fill(tokens().accent_fill)
                                     .stroke(egui::Stroke::NONE)
                                     .corner_radius(egui::CornerRadius::same(4))
                                     .min_size(egui::vec2(0.0, 18.0));
@@ -155,7 +152,6 @@ impl ApiClient {
                         }
                     });
                 });
-                ui.add_space(6.0);
                 self.render_environment_picker(ui);
                 ui.add_space(8.0);
                 // Tab toggle. Use fixed-size Buttons so the width doesn't
@@ -170,13 +166,11 @@ impl ApiClient {
                     let coll_selected = v == SidebarView::Collections;
                     let coll_btn = egui::Button::new(
                         egui::RichText::new(coll_label)
-                            .size(12.0)
-                            .strong()
+                            .font(font_medium(tokens().fs_body))
                             .color(if coll_selected { text() } else { muted() }),
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let coll_resp = ui
                         .add(coll_btn)
@@ -199,13 +193,11 @@ impl ApiClient {
                     let hist_selected = v == SidebarView::History;
                     let hist_btn = egui::Button::new(
                         egui::RichText::new(hist_label)
-                            .size(12.0)
-                            .strong()
+                            .font(font_medium(tokens().fs_body))
                             .color(if hist_selected { text() } else { muted() }),
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let hist_resp = ui
                         .add(hist_btn)
@@ -232,19 +224,11 @@ impl ApiClient {
 
                 if ui
                     .add_sized(
-                        [ui.available_width(), 32.0],
-                        egui::Button::new(
-                            egui::RichText::new(format!(
-                                "{}  New Collection",
-                                egui_phosphor::regular::PLUS
-                            ))
-                            .size(13.0)
-                            .color(egui::Color32::WHITE)
-                            .strong(),
-                        )
-                        .fill(accent())
-                        .corner_radius(egui::CornerRadius::same(8))
-                        .stroke(egui::Stroke::NONE),
+                        [ui.available_width(), 28.0],
+                        primary_button(&format!(
+                            "{}  New Collection",
+                            egui_phosphor::regular::PLUS
+                        )),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked()
@@ -275,7 +259,7 @@ impl ApiClient {
                             "{} Import",
                             egui_phosphor::regular::TRAY_ARROW_DOWN
                         ))
-                        .size(12.0)
+                        .size(tokens().fs_body)
                         .color(text()),
                         |ui| {
                             ui.set_min_width(200.0);
@@ -303,7 +287,7 @@ impl ApiClient {
                             "{} Export",
                             egui_phosphor::regular::TRAY_ARROW_UP
                         ))
-                        .size(12.0)
+                        .size(tokens().fs_body)
                         .color(text()),
                         |ui| {
                             ui.set_min_width(200.0);
@@ -355,10 +339,9 @@ impl ApiClient {
 
                 ui.add_space(10.0);
 
-                egui::Frame::NONE
+                let search_frame = egui::Frame::NONE
                     .fill(sunken())
-                    .stroke(egui::Stroke::new(1.0_f32, with_alpha(border(), 185)))
-                    .corner_radius(egui::CornerRadius::same(6))
+                    .corner_radius(egui::CornerRadius::same(4))
                     .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -392,14 +375,24 @@ impl ApiClient {
                             } else if close_x_button(ui, "Clear search").clicked() {
                                 self.search_query.clear();
                             }
-                        });
+                            search_resp.has_focus()
+                        })
+                        .inner
                     });
+                if search_frame.inner {
+                    ui.painter().rect_stroke(
+                        search_frame.response.rect,
+                        egui::CornerRadius::same(4),
+                        egui::Stroke::new(1.0_f32, accent()),
+                        egui::StrokeKind::Inside,
+                    );
+                }
                 if !self.search_query.is_empty() {
                     let total =
                         count_matches(&self.state.folders, &self.search_query.to_lowercase());
                     ui.label(
                         egui::RichText::new(format!("{} match(es)", total))
-                            .size(11.0)
+                            .size(tokens().fs_caption)
                             .color(muted()),
                     );
                 }
@@ -418,17 +411,16 @@ impl ApiClient {
                         egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
                     )
                     .show(ui, |ui| {
-                        // Section header — small uppercase label so users can
-                        // distinguish *collections* (top-level) from
-                        // *folders* (nested) at a glance.
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new("COLLECTIONS")
-                                .size(10.5)
-                                .strong()
-                                .color(muted()),
-                        );
-                        ui.add_space(4.0);
+                        section_header(ui, "Collections", None);
+                        if self.state.folders.is_empty() {
+                            empty_state(
+                                ui,
+                                egui_phosphor::regular::FOLDER_SIMPLE,
+                                "No collections yet",
+                                "A collection groups saved requests. Create one above, or import a file or a cURL command.",
+                                None,
+                            );
+                        }
 
                         let folders = self.state.folders.clone();
                         let query = self.search_query.to_lowercase();
@@ -443,15 +435,7 @@ impl ApiClient {
     }
 
     fn render_environment_picker(&mut self, ui: &mut egui::Ui) {
-        // Small uppercase section header, then the picker + gear on a row
-        // of its own — much easier to scan than the cramped inline label.
-        ui.label(
-            egui::RichText::new("ENVIRONMENT")
-                .size(10.5)
-                .strong()
-                .color(muted()),
-        );
-        ui.add_space(3.0);
+        section_header(ui, "Environment", None);
         ui.horizontal(|ui| {
             let active_name = self
                 .state
@@ -461,7 +445,11 @@ impl ApiClient {
                 .map(|e| e.name.clone())
                 .unwrap_or_else(|| "No environment".to_string());
             egui::ComboBox::from_id_salt("env_picker")
-                .selected_text(egui::RichText::new(active_name).size(12.5).color(text()))
+                .selected_text(
+                    egui::RichText::new(active_name)
+                        .size(tokens().fs_body)
+                        .color(text()),
+                )
                 .width(ui.available_width() - 40.0)
                 .show_ui(ui, |ui| {
                     let mut new_id: Option<Option<String>> = None;
@@ -482,21 +470,7 @@ impl ApiClient {
                         self.save_state();
                     }
                 });
-            if ui
-                .add(
-                    egui::Button::new(
-                        egui::RichText::new(egui_phosphor::regular::GEAR)
-                            .size(13.0)
-                            .color(muted()),
-                    )
-                    .min_size(egui::vec2(28.0, 26.0))
-                    .fill(egui::Color32::TRANSPARENT)
-                    .stroke(egui::Stroke::new(1.0_f32, border())),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Manage environments")
-                .clicked()
-            {
+            if icon_btn(ui, egui_phosphor::regular::GEAR, "Manage environments").clicked() {
                 self.show_env_modal = true;
                 if self.selected_env_for_edit.is_none() {
                     self.selected_env_for_edit =
@@ -508,14 +482,13 @@ impl ApiClient {
 
     fn render_history_view(&mut self, ui: &mut egui::Ui) {
         if self.state.history.is_empty() {
-            ui.add_space(20.0);
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new("No requests sent yet.")
-                        .color(muted())
-                        .size(12.0),
-                );
-            });
+            empty_state(
+                ui,
+                egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
+                "No requests sent yet",
+                "Requests you send appear here, newest first.",
+                None,
+            );
             return;
         }
         let mut clear = false;
@@ -525,12 +498,16 @@ impl ApiClient {
                     "{} entries (newest first)",
                     self.state.history.len()
                 ))
-                .size(11.0)
+                .size(tokens().fs_caption)
                 .color(muted()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .small_button(egui::RichText::new("Clear").size(11.0).color(C_RED))
+                    .small_button(
+                        egui::RichText::new("Clear")
+                            .size(tokens().fs_caption)
+                            .color(danger_red()),
+                    )
                     .clicked()
                 {
                     clear = true;
@@ -551,45 +528,37 @@ impl ApiClient {
             .show(ui, |ui| {
                 let entries = self.state.history.clone();
                 for entry in &entries {
-                    let mc = method_color(&entry.method);
                     let sc = status_color(&entry.status);
                     let (rect, resp) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 50.0),
                         egui::Sense::click(),
                     );
                     if ui.is_rect_visible(rect) {
-                        let bg = if resp.hovered() {
-                            elevated()
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        };
-                        ui.painter()
-                            .rect_filled(rect, egui::CornerRadius::same(6), bg);
+                        if resp.hovered() {
+                            ui.painter()
+                                .rect_filled(rect, egui::CornerRadius::same(4), hover());
+                        }
 
-                        // Method as colored text (no pill bg)
-                        let method_left = rect.left() + 10.0;
+                        let method_left = rect.left() + 8.0;
                         let method_y = rect.top() + 17.0;
-                        let method_font = egui::FontId::new(10.0, egui::FontFamily::Proportional);
-                        ui.painter().text(
+                        paint_method_tag(
+                            ui.painter(),
                             egui::pos2(method_left, method_y),
-                            egui::Align2::LEFT_CENTER,
-                            format!("{}", entry.method),
-                            method_font,
-                            mc,
+                            &entry.method,
                         );
 
                         // Status + time on the right
                         let info = format!("{}  ·  {}ms", entry.status, entry.time_ms);
                         ui.painter().text(
-                            egui::pos2(method_left + 46.0, method_y),
+                            egui::pos2(method_left + 44.0 + 6.0, method_y),
                             egui::Align2::LEFT_CENTER,
                             info,
-                            egui::FontId::new(11.0, egui::FontFamily::Proportional),
+                            egui::FontId::proportional(tokens().fs_caption),
                             sc,
                         );
 
                         // URL beneath
-                        let url_font = egui::FontId::new(11.5, egui::FontFamily::Proportional);
+                        let url_font = egui::FontId::proportional(tokens().fs_body);
                         let max_w = rect.width() - 16.0;
                         let redacted_url = redact_url_query_and_fragment(&entry.url);
                         let elided = elide(&redacted_url, max_w, &url_font, ui);
@@ -647,9 +616,8 @@ impl ApiClient {
         let persisted_open = !self.state.collapsed_folders.contains(&folder.id);
         let mut header = egui::CollapsingHeader::new(
             egui::RichText::new(format!("{}{}", name_prefix, header_text))
-                .size(13.0)
-                .color(text())
-                .strong(),
+                .font(font_medium(tokens().fs_body))
+                .color(text()),
         )
         .id_salt(&folder.id)
         .open(Some(persisted_open))
@@ -672,6 +640,7 @@ impl ApiClient {
         // Track what was chosen so we can apply it after the header closure.
         let mut action_add_request = false;
         let header_response = header.show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             let mut to_delete: Option<String> = None;
             let mut to_duplicate: Option<String> = None;
             for (i, req) in folder.requests.iter().enumerate() {
@@ -682,7 +651,6 @@ impl ApiClient {
                     continue;
                 }
                 let is_selected = self.selected_request_id.as_ref() == Some(&req.id);
-                let mc = method_color(&req.method);
                 // Shadow the outer `is_renaming` (which is for the folder
                 // header) with one keyed on this request's id. Without this
                 // shadow the row would fall back to the folder's flag and
@@ -694,7 +662,6 @@ impl ApiClient {
                 // drop target for in-folder reordering. Cross-folder
                 // drag isn't supported yet (would need extra path
                 // matching + fallback if dropped in dead space).
-                let row_h = 26.0;
                 // While the row is being renamed the row itself must NOT
                 // sense clicks/drags: it sits under the rename TextEdit and
                 // any click landing on the parts of the row the TextEdit
@@ -707,13 +674,16 @@ impl ApiClient {
                 } else {
                     egui::Sense::click_and_drag()
                 };
-                let (rect, resp) =
-                    ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), row_sense);
-                let resp = if is_renaming {
-                    resp
-                } else {
-                    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                // The rename field paints the name, so the row leaves it blank.
+                let row = ListRow {
+                    label: if is_renaming { "" } else { &req.name },
+                    leading: RowLeading::Method(&req.method),
+                    trailing: None,
+                    selected: is_selected,
+                    indent: 0.0,
                 };
+                let resp = list_row(ui, row, row_sense);
+                let rect = resp.rect;
 
                 // Reveal-from-tab: if a tab click queued a reveal and
                 // this is the target row, scroll it into view and
@@ -750,7 +720,7 @@ impl ApiClient {
                 {
                     ui.painter().rect_stroke(
                         rect,
-                        egui::CornerRadius::same(5),
+                        egui::CornerRadius::same(4),
                         egui::Stroke::new(1.5_f32, accent()),
                         egui::StrokeKind::Middle,
                     );
@@ -787,62 +757,13 @@ impl ApiClient {
                     }
                 }
 
-                if ui.is_rect_visible(rect) {
-                    let bg = if is_selected {
-                        selection_fill()
-                    } else if resp.hovered() {
-                        elevated()
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    };
-                    ui.painter()
-                        .rect_filled(rect, egui::CornerRadius::same(5), bg);
-
-                    if is_selected {
-                        let bar =
-                            egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height()));
-                        ui.painter()
-                            .rect_filled(bar, egui::CornerRadius::same(2), accent());
-                    }
-
-                    // Method as bold colored TEXT (no pill background).
-                    // Reserve a fixed-width slot so all names align
-                    // regardless of method length (GET vs OPTIONS).
-                    let method_slot_w = 46.0;
-                    let method_left = rect.left() + 10.0;
-                    // Method badge stays while renaming — the row keeps its
-                    // identity and the field reads as editing the name slot,
-                    // not as a foreign box dropped on the row.
-                    ui.painter().text(
-                        egui::pos2(method_left, rect.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        format!("{}", req.method),
-                        egui::FontId::new(10.0, egui::FontFamily::Proportional),
-                        mc,
-                    );
-                    if !is_renaming {
-                        let name_x = method_left + method_slot_w;
-                        let name_pos = egui::pos2(name_x, rect.center().y);
-                        let font = egui::FontId::new(12.5, egui::FontFamily::Proportional);
-                        let max_w = rect.right() - name_x - 6.0;
-                        let display_name = elide(&req.name, max_w, &font, ui);
-                        ui.painter().text(
-                            name_pos,
-                            egui::Align2::LEFT_CENTER,
-                            display_name,
-                            font,
-                            text(),
-                        );
-                    }
-                }
-
                 // Inline rename TextEdit over the name slot only
                 if is_renaming {
                     // Field covers the name column, not the method badge; the
                     // row underneath senses nothing (see row_sense above), so
                     // a click on the badge area is inert rather than a cancel.
                     let edit_rect = egui::Rect::from_min_max(
-                        egui::pos2(rect.left() + 10.0 + 46.0 - 6.0, rect.top() + 2.0),
+                        egui::pos2(rect.left() + 8.0 + 44.0, rect.top() + 2.0),
                         egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
                     );
                     // Quiet treatment: elevated fill + low-alpha accent ring.
@@ -866,7 +787,7 @@ impl ApiClient {
                             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 0)))
                             .text_color(text())
                             .align(egui::Align2::LEFT_CENTER)
-                            .font(egui::FontId::new(12.5, egui::FontFamily::Proportional)),
+                            .font(egui::FontId::proportional(tokens().fs_body)),
                     );
                     // Hold the flag until focus lands — a one-shot request can
                     // fire while the context menu is closing and be dropped (Linux).
@@ -945,8 +866,6 @@ impl ApiClient {
                         }
                     });
                 }
-
-                ui.add_space(1.0);
             }
 
             if let Some(dup_id) = to_duplicate {
@@ -1128,7 +1047,7 @@ impl ApiClient {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if plus_resp.hovered() {
                 ui.painter()
-                    .rect_filled(plus_rect, egui::CornerRadius::same(4), elevated());
+                    .rect_filled(plus_rect, egui::CornerRadius::same(4), hover());
             }
             let plus_color = if plus_resp.hovered() { text() } else { muted() };
             ui.painter().text(
@@ -1149,7 +1068,7 @@ impl ApiClient {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if dots_resp.hovered() {
                 ui.painter()
-                    .rect_filled(dots_rect, egui::CornerRadius::same(4), elevated());
+                    .rect_filled(dots_rect, egui::CornerRadius::same(4), hover());
             }
             let dots_color = if dots_resp.hovered() { text() } else { muted() };
             ui.painter().text(

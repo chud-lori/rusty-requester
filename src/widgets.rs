@@ -37,7 +37,7 @@ pub fn text_edit_no_frame() -> egui::Frame {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))
 }
 
-/// Square X/close button with a red-tinted hover state.
+/// Square X/close button; neutral on hover, since closing is not destructive.
 pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
     let size = egui::vec2(20.0, 20.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -45,9 +45,9 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
         let hovered = resp.hovered();
         if hovered {
             ui.painter()
-                .rect_filled(rect, egui::CornerRadius::same(5), with_alpha(C_RED, 44));
+                .rect_filled(rect, egui::CornerRadius::same(4), hover());
         }
-        let color = if hovered { C_RED } else { muted() };
+        let color = if hovered { text() } else { muted() };
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
@@ -834,13 +834,6 @@ pub fn render_single_tab(
             );
         }
 
-        // Method as bold colored text. `egui::TextStyle::Button` is
-        // the same style base used by the URL-bar method combobox, so
-        // tabs and URL bar show visually identical method labels (just
-        // different sizes for the context).
-        let mc = method_color(method);
-        let method_str = format!("{}", method);
-        let method_font = egui::FontId::new(10.5, egui::FontFamily::Proportional);
         let method_slot_w = 46.0;
         let mut pad_left = rect.left() + 12.0;
         let mid_y = rect.center().y;
@@ -858,18 +851,7 @@ pub fn render_single_tab(
             );
             pad_left += 14.0;
         }
-        // Paint the text twice — second pass slightly offset — for a
-        // faux-bold effect that matches RichText::strong() in the
-        // URL bar combobox (which uses the same color).
-        for dx in &[0.0_f32, 0.4] {
-            ui.painter().text(
-                egui::pos2(pad_left + dx, mid_y),
-                egui::Align2::LEFT_CENTER,
-                &method_str,
-                method_font.clone(),
-                mc,
-            );
-        }
+        paint_method_tag(ui.painter(), egui::pos2(pad_left, mid_y), method);
 
         let name_x = pad_left + method_slot_w;
         let name_color = if is_active {
@@ -1092,17 +1074,8 @@ pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Respon
     if ui.is_rect_visible(rect) {
         let color = if resp.hovered() { text() } else { muted() };
         if resp.hovered() {
-            ui.painter().rect_filled(
-                rect,
-                egui::CornerRadius::same(6),
-                with_alpha(accent(), if is_light() { 16 } else { 24 }),
-            );
-            ui.painter().rect_stroke(
-                rect.shrink(0.5),
-                egui::CornerRadius::same(6),
-                egui::Stroke::new(1.0_f32, with_alpha(accent(), 64)),
-                egui::StrokeKind::Middle,
-            );
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::same(4), hover());
         }
         ui.painter().text(
             rect.center(),
@@ -1286,14 +1259,13 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
 }
 
 /// What sits in the slot before a `list_row` label.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
+#[allow(dead_code)] // read by the modal restyle package
 pub enum RowLeading<'a> {
     None,
     Icon(&'a str),
     Method(&'a HttpMethod),
 }
 
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub struct ListRow<'a> {
     pub label: &'a str,
     pub leading: RowLeading<'a>,
@@ -1304,13 +1276,10 @@ pub struct ListRow<'a> {
     pub indent: f32,
 }
 
-#[allow(dead_code)]
 const ROW_HEIGHT: f32 = 24.0;
-#[allow(dead_code)]
 const METHOD_SLOT_W: f32 = 44.0;
 
 /// Allocates and paints one row; the caller adds drag, rename or context menu on the Response.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui::Response {
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
@@ -1325,7 +1294,6 @@ pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui
     }
 }
 
-#[allow(dead_code)]
 fn paint_list_row(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -1337,7 +1305,7 @@ fn paint_list_row(
     let painter = ui.painter();
     let radius = egui::CornerRadius::same(4);
     let fill = if row.selected {
-        Some(t.selected)
+        Some(selection_fill())
     } else if enabled && resp.is_pointer_button_down_on() {
         Some(t.pressed)
     } else if enabled && resp.hovered() {
@@ -1410,7 +1378,6 @@ fn paint_list_row(
 }
 
 /// Section title in the `section` role; `count` follows in caption size.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn section_header(ui: &mut egui::Ui, title: &str, count: Option<usize>) -> egui::Response {
     let t = tokens();
     if ui.cursor().top() > ui.max_rect().top() + 0.5 {
@@ -1440,7 +1407,7 @@ pub fn section_header(ui: &mut egui::Ui, title: &str, count: Option<usize>) -> e
 }
 
 /// `section_header` styling as one RichText, for `CollapsingHeader` labels.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
+#[allow(dead_code)] // read by the modal restyle package
 pub fn section_text(title: &str, count: Option<usize>) -> egui::RichText {
     let t = tokens();
     let text = match count {
@@ -1452,7 +1419,6 @@ pub fn section_text(title: &str, count: Option<usize>) -> egui::RichText {
         .color(t.muted)
 }
 
-#[allow(dead_code)]
 fn method_tag_font() -> egui::FontId {
     let size = match current_theme() {
         Theme::Postman => 10.0,
@@ -1462,7 +1428,7 @@ fn method_tag_font() -> egui::FontId {
 }
 
 /// Method name in its colour, left-aligned in a fixed 44px slot so names line up.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
+#[allow(dead_code)] // read by the modal restyle package
 pub fn method_tag(ui: &mut egui::Ui, method: &HttpMethod) -> egui::Response {
     let height = ui.spacing().interact_size.y;
     let (rect, resp) =
@@ -1474,7 +1440,6 @@ pub fn method_tag(ui: &mut egui::Ui, method: &HttpMethod) -> egui::Response {
 }
 
 /// Paints a method tag whose left edge is centred vertically on `left_center`.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn paint_method_tag(painter: &egui::Painter, left_center: egui::Pos2, method: &HttpMethod) {
     painter.text(
         left_center,
@@ -1486,7 +1451,6 @@ pub fn paint_method_tag(painter: &egui::Painter, left_center: egui::Pos2, method
 }
 
 /// Returns true when the action button was clicked.
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn empty_state(
     ui: &mut egui::Ui,
     icon: &str,
