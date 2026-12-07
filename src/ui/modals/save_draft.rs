@@ -433,6 +433,7 @@ impl ApiClient {
         let (mut dont_save, mut save, mut cancel) = (false, false, false);
         let res = AppModal::new("confirm_close_draft", "Save changes?")
             .size(ModalSize::Sm)
+            .dismiss_on_backdrop(true)
             .show_with_footer(
                 ctx,
                 |ui, _first| {

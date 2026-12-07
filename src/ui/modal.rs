@@ -1,4 +1,4 @@
-//! `AppModal`: the shared dialog shell on `egui::Modal` (backdrop, focus trap, Esc and click-outside close).
+//! `AppModal`: the shared dialog shell on `egui::Modal` (backdrop, focus trap, Esc close).
 
 use crate::theme::*;
 use eframe::egui;
@@ -27,11 +27,12 @@ pub struct AppModal<'a> {
     subtitle: Option<&'a str>,
     size: ModalSize,
     closable: bool,
+    dismiss_on_backdrop: bool,
 }
 
 pub struct ModalResult<R> {
     pub inner: R,
-    /// X, Esc or a backdrop click; the caller clears its `show_*` flag.
+    /// X, Esc, or a backdrop click when `dismiss_on_backdrop` is set; the caller clears its `show_*` flag.
     pub close_requested: bool,
 }
 
@@ -47,6 +48,7 @@ impl<'a> AppModal<'a> {
             subtitle: None,
             size: ModalSize::Md,
             closable: true,
+            dismiss_on_backdrop: false,
         }
     }
 
@@ -63,6 +65,12 @@ impl<'a> AppModal<'a> {
     /// `false`: no X, and Esc and backdrop clicks are ignored.
     pub fn closable(mut self, c: bool) -> Self {
         self.closable = c;
+        self
+    }
+
+    /// `true`: a backdrop click closes it. Only for dialogs with no edits to lose.
+    pub fn dismiss_on_backdrop(mut self, d: bool) -> Self {
+        self.dismiss_on_backdrop = d;
         self
     }
 
@@ -196,7 +204,16 @@ impl<'a> AppModal<'a> {
                 inner
             });
 
-        let close_requested = self.closable && (x_clicked || resp.should_close());
+        // Not `should_close()`: that closes on any backdrop click, even one dismissing a popup.
+        let close_requested = self.closable
+            && (x_clicked
+                || resp.response.should_close()
+                || (self.dismiss_on_backdrop
+                    && resp.backdrop_response.clicked()
+                    && !resp.any_popup_open)
+                || (resp.is_top_modal
+                    && !resp.any_popup_open
+                    && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))));
         ModalResult {
             inner: resp.inner,
             close_requested,
@@ -297,6 +314,141 @@ mod tests {
         let (closed, rendered) = frame(&ctx, esc(), m);
         assert!(!closed);
         assert!(rendered);
+    }
+
+    fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// One frame of a modal holding a ComboBox; returns (close_requested, combo rect).
+    fn combo_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        dismiss: bool,
+    ) -> (bool, egui::Rect) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut closed = false;
+        let mut rect = egui::Rect::NOTHING;
+        ctx.run_ui(input, |ui| {
+            let res = AppModal::new("c", "Title")
+                .dismiss_on_backdrop(dismiss)
+                .show(ui.ctx(), |ui, _first| {
+                    let mut v = 0;
+                    egui::ComboBox::from_id_salt("combo")
+                        .selected_text("pick")
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut v, 1, "one");
+                            ui.selectable_value(&mut v, 2, "two");
+                        })
+                        .response
+                        .rect
+                });
+            closed = res.close_requested;
+            rect = res.inner;
+        })
+        .textures_delta
+        .clear();
+        (closed, rect)
+    }
+
+    /// Press then release on `pos` over two frames; true if either frame asked to close.
+    fn click(ctx: &egui::Context, pos: egui::Pos2, dismiss: bool) -> bool {
+        let (a, _) = combo_frame(
+            ctx,
+            vec![egui::Event::PointerMoved(pos), press(pos, true)],
+            dismiss,
+        );
+        let (b, _) = combo_frame(ctx, vec![press(pos, false)], dismiss);
+        a || b
+    }
+
+    /// The modal's area is invisible on its first frame, so it takes clicks from the third.
+    fn warm_up(ctx: &egui::Context, dismiss: bool) -> egui::Rect {
+        combo_frame(ctx, vec![], dismiss);
+        combo_frame(ctx, vec![], dismiss).1
+    }
+
+    fn open_combo(ctx: &egui::Context, dismiss: bool) {
+        let rect = warm_up(ctx, dismiss);
+        assert!(!click(ctx, rect.center(), dismiss));
+        combo_frame(ctx, vec![], dismiss);
+        assert!(egui::Popup::is_any_open(ctx), "combo popup should be open");
+    }
+
+    const BACKDROP: egui::Pos2 = egui::pos2(5.0, 5.0);
+
+    #[test]
+    fn backdrop_click_ignored_by_default() {
+        let ctx = egui::Context::default();
+        warm_up(&ctx, false);
+        assert!(!click(&ctx, BACKDROP, false));
+    }
+
+    #[test]
+    fn backdrop_click_closes_when_dismissable() {
+        let ctx = egui::Context::default();
+        warm_up(&ctx, true);
+        assert!(click(&ctx, BACKDROP, true));
+    }
+
+    #[test]
+    fn backdrop_click_with_popup_open_closes_only_popup() {
+        let ctx = egui::Context::default();
+        open_combo(&ctx, true);
+        assert!(!click(&ctx, BACKDROP, true));
+        combo_frame(&ctx, vec![], true);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert!(click(&ctx, BACKDROP, true));
+    }
+
+    #[test]
+    fn escape_with_popup_open_closes_only_popup() {
+        let ctx = egui::Context::default();
+        open_combo(&ctx, false);
+        let (closed, _) = combo_frame(&ctx, esc().events, false);
+        assert!(!closed);
+        combo_frame(&ctx, vec![], false);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        let (closed, _) = combo_frame(&ctx, esc().events, false);
+        assert!(closed);
+    }
+
+    #[test]
+    fn unclosable_ignores_backdrop() {
+        let ctx = egui::Context::default();
+        let m = || {
+            AppModal::new("t", "Title")
+                .closable(false)
+                .dismiss_on_backdrop(true)
+        };
+        frame(&ctx, egui::RawInput::default(), m);
+        frame(&ctx, egui::RawInput::default(), m);
+        let input = |events| egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let (a, _) = frame(
+            &ctx,
+            input(vec![
+                egui::Event::PointerMoved(BACKDROP),
+                press(BACKDROP, true),
+            ]),
+            m,
+        );
+        let (b, _) = frame(&ctx, input(vec![press(BACKDROP, false)]), m);
+        assert!(!a && !b);
     }
 
     #[test]

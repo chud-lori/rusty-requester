@@ -13,6 +13,7 @@ impl ApiClient {
         let t = tokens();
         let res = AppModal::new("about_modal", "About Rusty Requester")
             .size(ModalSize::Sm)
+            .dismiss_on_backdrop(true)
             .show(ctx, |ui, _first| {
                 let link_row = |ui: &mut egui::Ui, label: &str, url: &str| {
                     let row = ListRow {

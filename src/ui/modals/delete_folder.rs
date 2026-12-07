@@ -41,6 +41,7 @@ fn confirm_delete_folder_dialog(ctx: &egui::Context, name: &str, count: usize) -
     let title = format!("Delete '{}'?", name);
     let res = AppModal::new("confirm_delete_folder", &title)
         .size(ModalSize::Sm)
+        .dismiss_on_backdrop(true)
         .show_with_footer(
             ctx,
             |ui, _first| {
