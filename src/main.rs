@@ -368,6 +368,8 @@ struct ApiClient {
     /// "Save changes?" confirmation modal — shown when closing a draft
     /// (unsaved) tab so the user can save, discard, or cancel.
     confirm_close_draft_idx: Option<usize>,
+    /// Folder or collection awaiting "Delete?" confirmation.
+    confirm_delete_folder_id: Option<String>,
 
     /// Drag-resizable vertical split between the request-editor section
     /// (top) and the response section (bottom). Units: logical pixels of
@@ -621,6 +623,7 @@ impl Default for ApiClient {
             save_draft_new_folder_name: None,
             save_draft_name_focus_pending: false,
             confirm_close_draft_idx: None,
+            confirm_delete_folder_id: None,
             request_split_px: 320.0,
             body_view: BodyView::Json,
             body_tree_filter: String::new(),
@@ -2729,6 +2732,7 @@ impl eframe::App for ApiClient {
             && self.export_secret_warning.is_none()
             && !self.save_draft_open
             && self.confirm_close_draft_idx.is_none()
+            && self.confirm_delete_folder_id.is_none()
             && self.renaming_request_id.is_none()
             && self.renaming_folder_id.is_none();
         if can_arrow_nav && arrow_up {
@@ -2993,6 +2997,7 @@ impl eframe::App for ApiClient {
         self.render_post_update_banner(ctx);
         self.render_save_draft_modal(ctx);
         self.render_confirm_close_draft(ctx);
+        self.render_confirm_delete_folder(ctx);
         self.render_about_modal(ctx);
         self.render_command_palette(ctx);
         self.render_actions_palette(ctx);

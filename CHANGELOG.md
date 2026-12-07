@@ -11,6 +11,13 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
+## Unreleased
+
+### Fixed
+- **Deleting a collection or folder now asks first.** A "Delete '<name>'?"
+  dialog shows how many requests (including subfolders) will go. Cancel or
+  Escape keeps everything; Enter does not confirm.
+
 ## [0.29.8] — 2026-12-07
 
 ### Fixed
