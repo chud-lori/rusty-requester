@@ -552,6 +552,11 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     w.open.weak_bg_fill = t.hover;
     w.open.bg_stroke = Stroke::NONE;
     w.open.expansion = 2.0;
+    // Icons (window X, combo arrow, check mark) use fg_stroke; egui's dark defaults vanish on light themes.
+    w.inactive.fg_stroke.color = t.muted;
+    w.hovered.fg_stroke.color = t.text;
+    w.active.fg_stroke.color = t.text;
+    w.open.fg_stroke.color = t.text;
     for state in [
         &mut w.noninteractive,
         &mut w.inactive,
