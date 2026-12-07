@@ -11,7 +11,7 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
-## Unreleased
+## [0.29.8] — 2026-12-07
 
 ### Fixed
 - **macOS stops re-asking for folder access after every update.** The app
