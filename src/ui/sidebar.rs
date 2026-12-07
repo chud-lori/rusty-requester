@@ -549,7 +549,7 @@ impl ApiClient {
                         // Status + time on the right
                         let info = format!("{}  ·  {}ms", entry.status, entry.time_ms);
                         ui.painter().text(
-                            egui::pos2(method_left + 44.0 + 6.0, method_y),
+                            egui::pos2(method_left + METHOD_SLOT_W + 6.0, method_y),
                             egui::Align2::LEFT_CENTER,
                             info,
                             egui::FontId::proportional(tokens().fs_caption),
@@ -762,7 +762,7 @@ impl ApiClient {
                     // row underneath senses nothing (see row_sense above), so
                     // a click on the badge area is inert rather than a cancel.
                     let edit_rect = egui::Rect::from_min_max(
-                        egui::pos2(rect.left() + 8.0 + 44.0, rect.top() + 2.0),
+                        egui::pos2(rect.left() + 8.0 + METHOD_SLOT_W, rect.top() + 2.0),
                         egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
                     );
                     // Quiet treatment: elevated fill + low-alpha accent ring.

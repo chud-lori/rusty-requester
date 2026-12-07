@@ -1276,7 +1276,7 @@ pub struct ListRow<'a> {
 }
 
 const ROW_HEIGHT: f32 = 24.0;
-const METHOD_SLOT_W: f32 = 44.0;
+pub(crate) const METHOD_SLOT_W: f32 = 44.0;
 
 /// Allocates and paints one row; the caller adds drag, rename or context menu on the Response.
 pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui::Response {
