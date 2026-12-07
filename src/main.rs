@@ -3241,16 +3241,39 @@ async fn fetch_github_latest_tag(client: &reqwest::Client) -> Result<String, Str
 }
 
 fn latest_tag_from_json(json: &serde_json::Value, source: &str) -> Result<String, String> {
-    if let Some(tag) = json.get("tag").and_then(|v| v.as_str()) {
-        return Ok(tag.to_string());
+    let tag = if let Some(tag) = json.get("tag").and_then(|v| v.as_str()) {
+        tag.to_string()
+    } else if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
+        tag.to_string()
+    } else if let Some(version) = json.get("version").and_then(|v| v.as_str()) {
+        format!("v{}", version.trim_start_matches('v'))
+    } else {
+        return Err(format!("{} did not include a release tag", source));
+    };
+    if !is_release_tag(&tag) {
+        return Err(format!("{} returned an invalid release tag", source));
     }
-    if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
-        return Ok(tag.to_string());
-    }
-    if let Some(version) = json.get("version").and_then(|v| v.as_str()) {
-        return Ok(format!("v{}", version.trim_start_matches('v')));
-    }
-    Err(format!("{} did not include a release tag", source))
+    Ok(tag)
+}
+
+/// The tag ends up in the updater's shell script, so only `vX.Y.Z[-suffix]` gets through.
+fn is_release_tag(tag: &str) -> bool {
+    let rest = tag.strip_prefix('v').unwrap_or(tag);
+    let (core, suffix) = match rest.find(['-', '+']) {
+        Some(i) => (&rest[..i], &rest[i + 1..]),
+        None => (rest, ""),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    let core_ok = parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit()));
+    let suffix_ok = rest.len() == core.len()
+        || (!suffix.is_empty()
+            && suffix
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'));
+    core_ok && suffix_ok && tag.len() <= 64
 }
 
 /// Compare two `X.Y.Z` version strings. Returns true when `a` is
@@ -3615,6 +3638,33 @@ mod tests {
             latest_tag_from_json(&json, "Update metadata").unwrap(),
             "v0.27.2"
         );
+    }
+
+    #[test]
+    fn latest_tag_from_json_rejects_shell_metacharacters() {
+        for bad in [
+            "v9.9.9$(touch /tmp/x)",
+            "v1.2.3; rm -rf ~",
+            "v1.2.3`id`",
+            "v1.2.3&calc",
+            "v1.2",
+            "latest",
+            "v1.2.3-",
+        ] {
+            let json = serde_json::json!({ "tag": bad });
+            assert!(
+                latest_tag_from_json(&json, "Update metadata").is_err(),
+                "accepted {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn latest_tag_from_json_accepts_prerelease_suffix() {
+        for good in ["v0.29.8", "0.30.0", "v1.0.0-rc.1", "v1.0.0+build.5"] {
+            let json = serde_json::json!({ "tag": good });
+            assert_eq!(latest_tag_from_json(&json, "x").unwrap(), good);
+        }
     }
 
     fn sample_response(status: &str, body: &str, time: &str, total_ms: u64) -> ResponseData {
