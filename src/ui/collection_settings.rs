@@ -59,6 +59,14 @@ impl ApiClient {
                 let busy = self.sync_in_flight.is_some();
                 let openapi_ready = !sync.openapi_spec_path.trim().is_empty();
 
+                text_field_group(
+                    ui,
+                    "Name",
+                    &mut collection_name,
+                    "Collection name",
+                    &mut name_changed,
+                );
+                ui.add_space(8.0);
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(168.0);
@@ -77,8 +85,6 @@ impl ApiClient {
                             CollectionSettingsSection::Directory => {
                                 directory_section(
                                     ui,
-                                    &mut collection_name,
-                                    &mut name_changed,
                                     &mut sync,
                                     git_ready,
                                     is_git_repo,
@@ -234,11 +240,8 @@ fn render_section_picker(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn directory_section(
     ui: &mut egui::Ui,
-    collection_name: &mut String,
-    name_changed: &mut bool,
     sync: &mut crate::model::SyncConfig,
     git_ready: bool,
     is_git_repo: bool,
@@ -251,7 +254,6 @@ fn directory_section(
         "Collection directory",
         "Store this collection as reviewable .rr files. Use a Git repository root if you want pull and push actions.",
     );
-    text_field_group(ui, "Name", collection_name, "Collection name", name_changed);
     path_field_group(
         ui,
         "Directory",
