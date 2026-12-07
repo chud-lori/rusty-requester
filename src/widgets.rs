@@ -1259,7 +1259,6 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
 }
 
 /// What sits in the slot before a `list_row` label.
-#[allow(dead_code)] // read by the modal restyle package
 pub enum RowLeading<'a> {
     None,
     Icon(&'a str),
@@ -1407,7 +1406,6 @@ pub fn section_header(ui: &mut egui::Ui, title: &str, count: Option<usize>) -> e
 }
 
 /// `section_header` styling as one RichText, for `CollapsingHeader` labels.
-#[allow(dead_code)] // read by the modal restyle package
 pub fn section_text(title: &str, count: Option<usize>) -> egui::RichText {
     let t = tokens();
     let text = match count {
@@ -1428,7 +1426,6 @@ fn method_tag_font() -> egui::FontId {
 }
 
 /// Method name in its colour, left-aligned in a fixed 44px slot so names line up.
-#[allow(dead_code)] // read by the modal restyle package
 pub fn method_tag(ui: &mut egui::Ui, method: &HttpMethod) -> egui::Response {
     let height = ui.spacing().interact_size.y;
     let (rect, resp) =

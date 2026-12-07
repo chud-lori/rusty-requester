@@ -375,11 +375,8 @@ impl ApiClient {
                                                     selected,
                                                     &row.request,
                                                 );
-                                                choose |= runner_result_cell(
-                                                    ui,
-                                                    selected,
-                                                    &row.method.to_string(),
-                                                );
+                                                // Method cell is a text tag; the other cells still select the row.
+                                                method_tag(ui, &row.method);
                                                 choose |=
                                                     runner_result_cell(ui, selected, &row.status);
                                                 choose |= runner_result_cell(
