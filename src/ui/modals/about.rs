@@ -24,11 +24,9 @@ impl ApiClient {
             ui.set_min_width(360.0);
 
             let open_url = |ctx: &egui::Context, url: &str| {
-                ctx.output_mut(|o| {
-                    o.open_url = Some(egui::output::OpenUrl {
-                        url: url.to_string(),
-                        new_tab: true,
-                    });
+                ctx.open_url(egui::OpenUrl {
+                    url: url.to_string(),
+                    new_tab: true,
                 });
             };
             let link_row = |ui: &mut egui::Ui, label: &str, url: &str, ctx: &egui::Context| {
@@ -47,7 +45,7 @@ impl ApiClient {
                     ui.add(
                         egui::Image::from_texture(tex)
                             .fit_to_exact_size(egui::vec2(80.0, 80.0))
-                            .rounding(egui::Rounding::same(14.0)),
+                            .corner_radius(egui::CornerRadius::same(14)),
                     );
                 }
                 ui.add_space(10.0);

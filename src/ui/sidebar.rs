@@ -12,10 +12,10 @@ use eframe::egui;
 use uuid::Uuid;
 
 impl ApiClient {
-    pub(crate) fn render_sidebar(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("sidebar")
-            .default_width(320.0)
-            .width_range(320.0..=320.0)
+    pub(crate) fn render_sidebar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("sidebar")
+            .default_size(320.0)
+            .size_range(320.0..=320.0)
             .resizable(false)
             // Re-enabled — we now paint the sidebar with `panel_dark()`
             // (elevated card) which is BRIGHTER than the central canvas
@@ -24,7 +24,7 @@ impl ApiClient {
             // only cue between panels.
             .show_separator_line(true)
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     // Asymmetric: less right-padding so sidebar content
                     // butts close to the (invisible) boundary with central.
@@ -33,31 +33,27 @@ impl ApiClient {
                     // `set_macos_titlebar_transparent` — don't collide
                     // with the "Rusty Requester" header row.
                     .inner_margin(egui::Margin {
-                        left: 10.0,
-                        right: 4.0,
-                        top: if cfg!(target_os = "macos") {
-                            32.0
-                        } else {
-                            10.0
-                        },
-                        bottom: 10.0,
+                        left: 10,
+                        right: 4,
+                        top: if cfg!(target_os = "macos") { 32 } else { 10 },
+                        bottom: 10,
                     }),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 // Defensive floor — paint the full sidebar rect before any
                 // children, so scroll tracks / code editors etc. don't
                 // surface with egui-default near-black fills. Uses
                 // `panel_dark()` so sub-regions match the sidebar card
                 // color, not the central-panel canvas.
                 ui.painter()
-                    .rect_filled(ui.max_rect(), egui::Rounding::ZERO, panel_dark());
+                    .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, panel_dark());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if let Some(tex) = &self.app_icon {
                         ui.add(
                             egui::Image::from_texture(tex)
                                 .fit_to_exact_size(egui::vec2(24.0, 24.0))
-                                .rounding(egui::Rounding::same(5.0)),
+                                .corner_radius(egui::CornerRadius::same(5)),
                         );
                     }
                     ui.vertical(|ui| {
@@ -103,7 +99,7 @@ impl ApiClient {
                                     )
                                     .fill(accent())
                                     .stroke(egui::Stroke::NONE)
-                                    .rounding(egui::Rounding::same(4.0))
+                                    .corner_radius(egui::CornerRadius::same(4))
                                     .min_size(egui::vec2(0.0, 18.0));
                                     if ui
                                         .add(pill)
@@ -180,7 +176,7 @@ impl ApiClient {
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(5.0))
+                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let coll_resp = ui
                         .add(coll_btn)
@@ -209,7 +205,7 @@ impl ApiClient {
                     )
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(5.0))
+                    .corner_radius(egui::CornerRadius::same(5))
                     .min_size(tab_size);
                     let hist_resp = ui
                         .add(hist_btn)
@@ -247,7 +243,7 @@ impl ApiClient {
                             .strong(),
                         )
                         .fill(accent())
-                        .rounding(egui::Rounding::same(8.0))
+                        .corner_radius(egui::CornerRadius::same(8))
                         .stroke(egui::Stroke::NONE),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -285,16 +281,16 @@ impl ApiClient {
                             ui.set_min_width(200.0);
                             if ui.button("Import collection file...").clicked() {
                                 action_import_file = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Paste cURL command...").clicked() {
                                 action_paste_curl = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Workspace Sync...").clicked() {
                                 action_open_sync = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         },
                     )
@@ -317,19 +313,19 @@ impl ApiClient {
                                 .clicked()
                             {
                                 action_export_json = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui
                                 .add_enabled(enabled, egui::Button::new("Export all as YAML..."))
                                 .clicked()
                             {
                                 action_export_yaml = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Workspace Sync...").clicked() {
                                 action_open_sync = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                         },
                     );
@@ -359,11 +355,11 @@ impl ApiClient {
 
                 ui.add_space(10.0);
 
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(sunken())
                     .stroke(egui::Stroke::new(1.0_f32, with_alpha(border(), 185)))
-                    .rounding(egui::Rounding::same(6.0))
-                    .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
@@ -382,7 +378,7 @@ impl ApiClient {
                                 [search_w, 22.0],
                                 egui::TextEdit::singleline(&mut self.search_query)
                                     .hint_text(hint("Search requests"))
-                                    .frame(false),
+                                    .frame(text_edit_no_frame()),
                             );
                             if self.focus_search_next_frame {
                                 self.focus_search_next_frame = false;
@@ -568,7 +564,7 @@ impl ApiClient {
                             egui::Color32::TRANSPARENT
                         };
                         ui.painter()
-                            .rect_filled(rect, egui::Rounding::same(6.0), bg);
+                            .rect_filled(rect, egui::CornerRadius::same(6), bg);
 
                         // Method as colored text (no pill bg)
                         let method_left = rect.left() + 10.0;
@@ -754,8 +750,9 @@ impl ApiClient {
                 {
                     ui.painter().rect_stroke(
                         rect,
-                        egui::Rounding::same(5.0),
+                        egui::CornerRadius::same(5),
                         egui::Stroke::new(1.5_f32, accent()),
+                        egui::StrokeKind::Middle,
                     );
                 }
                 // While *another* row is being dragged and the pointer is
@@ -799,13 +796,13 @@ impl ApiClient {
                         egui::Color32::TRANSPARENT
                     };
                     ui.painter()
-                        .rect_filled(rect, egui::Rounding::same(5.0), bg);
+                        .rect_filled(rect, egui::CornerRadius::same(5), bg);
 
                     if is_selected {
                         let bar =
                             egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height()));
                         ui.painter()
-                            .rect_filled(bar, egui::Rounding::same(2.0), accent());
+                            .rect_filled(bar, egui::CornerRadius::same(2), accent());
                     }
 
                     // Method as bold colored TEXT (no pill background).
@@ -850,11 +847,12 @@ impl ApiClient {
                     );
                     // Quiet treatment: elevated fill + low-alpha accent ring.
                     ui.painter()
-                        .rect_filled(edit_rect, egui::Rounding::same(4.0), elevated());
+                        .rect_filled(edit_rect, egui::CornerRadius::same(4), elevated());
                     ui.painter().rect_stroke(
                         edit_rect,
-                        egui::Rounding::same(4.0),
+                        egui::CornerRadius::same(4),
                         egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+                        egui::StrokeKind::Middle,
                     );
                     // Keep the clickable area of the input flush with the
                     // painted box (only a 2px visual gutter), so clicking
@@ -864,11 +862,10 @@ impl ApiClient {
                     let edit_resp = ui.put(
                         inner,
                         egui::TextEdit::singleline(&mut self.rename_request_text)
-                            .margin(egui::Margin::symmetric(4.0, 0.0))
                             .desired_width(inner.width())
-                            .frame(false)
+                            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 0)))
                             .text_color(text())
-                            .vertical_align(egui::Align::Center)
+                            .align(egui::Align2::LEFT_CENTER)
                             .font(egui::FontId::new(12.5, egui::FontFamily::Proportional)),
                     );
                     // Hold the flag until focus lands — a one-shot request can
@@ -935,16 +932,16 @@ impl ApiClient {
                             self.rename_request_text = req_name_for_menu.clone();
                             self.request_rename_focus_pending = true;
                             self.rename_in_tab = false;
-                            ui.close_menu();
+                            ui.close();
                         }
                         if menu_item(ui, egui_phosphor::regular::COPY, "Duplicate").clicked() {
                             to_duplicate = Some(req_id_for_menu.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                         ui.separator();
                         if menu_item_danger(ui, egui_phosphor::regular::TRASH, "Delete").clicked() {
                             to_delete = Some(req_id_for_menu.clone());
-                            ui.close_menu();
+                            ui.close();
                         }
                     });
                 }
@@ -1038,11 +1035,12 @@ impl ApiClient {
             );
             let bg = elevated();
             ui.painter()
-                .rect_filled(rename_rect.expand(1.0), egui::Rounding::same(4.0), bg);
+                .rect_filled(rename_rect.expand(1.0), egui::CornerRadius::same(4), bg);
             ui.painter().rect_stroke(
                 rename_rect.expand(1.0),
-                egui::Rounding::same(4.0),
+                egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+                egui::StrokeKind::Middle,
             );
             let mut child_ui = ui.new_child(
                 egui::UiBuilder::new().max_rect(rename_rect.shrink2(egui::vec2(6.0, 1.0))),
@@ -1057,8 +1055,8 @@ impl ApiClient {
                         .desired_width(edit_width)
                         .font(egui::TextStyle::Body)
                         .text_color(text())
-                        .vertical_align(egui::Align::Center)
-                        .frame(false),
+                        .align(egui::Align2::LEFT_CENTER)
+                        .frame(text_edit_no_frame()),
                 );
                 // Same held-until-focused handoff as the request rename.
                 if self.folder_rename_focus_pending {
@@ -1124,13 +1122,13 @@ impl ApiClient {
                 btn_size,
             );
 
-            let plus_id = ui.id().with(("folder_plus", &folder_id));
+            let plus_id = ui.scope_id().with(("folder_plus", &folder_id));
             let plus_resp = ui
                 .interact(plus_rect, plus_id, egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if plus_resp.hovered() {
                 ui.painter()
-                    .rect_filled(plus_rect, egui::Rounding::same(4.0), elevated());
+                    .rect_filled(plus_rect, egui::CornerRadius::same(4), elevated());
             }
             let plus_color = if plus_resp.hovered() { text() } else { muted() };
             ui.painter().text(
@@ -1145,13 +1143,13 @@ impl ApiClient {
                 action_add_request = true;
             }
 
-            let dots_id = ui.id().with(("folder_dots", &folder_id));
+            let dots_id = ui.scope_id().with(("folder_dots", &folder_id));
             let dots_resp = ui
                 .interact(dots_rect, dots_id, egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if dots_resp.hovered() {
                 ui.painter()
-                    .rect_filled(dots_rect, egui::Rounding::same(4.0), elevated());
+                    .rect_filled(dots_rect, egui::CornerRadius::same(4), elevated());
             }
             let dots_color = if dots_resp.hovered() { text() } else { muted() };
             ui.painter().text(
@@ -1163,18 +1161,21 @@ impl ApiClient {
             );
             dots_resp.clone().on_hover_text("More options");
 
-            let popup_id = ui.id().with(("folder_menu", &folder_id));
+            let popup_id = ui.scope_id().with(("folder_menu", &folder_id));
             if dots_resp.clicked() {
-                ui.memory_mut(|m| m.toggle_popup(popup_id));
+                egui::Popup::toggle_id(ui.ctx(), popup_id);
             }
             let mut open_overview = false;
             let mut open_collection_settings = false;
-            egui::popup::popup_below_widget(
-                ui,
-                popup_id,
-                &dots_resp,
-                egui::PopupCloseBehavior::CloseOnClick,
-                |ui| {
+            egui::Popup::from_response(&dots_resp)
+                .layout(egui::Layout::top_down_justified(egui::Align::LEFT))
+                .open_memory(None)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                .id(popup_id)
+                .align(egui::RectAlign::BOTTOM_START)
+                .width(dots_resp.rect.width())
+                .show(|ui| {
+                    ui.set_min_width(ui.available_width());
                     ui.set_min_width(180.0);
                     if menu_item(ui, egui_phosphor::regular::INFO, "Open overview").clicked() {
                         open_overview = true;
@@ -1219,27 +1220,26 @@ impl ApiClient {
                     {
                         delete_folder = true;
                     }
-                },
-            );
+                });
 
             // Keep the right-click context menu in sync.
             header_response.header_response.context_menu(|ui| {
                 ui.set_min_width(180.0);
                 if menu_item(ui, egui_phosphor::regular::INFO, "Open overview").clicked() {
                     open_overview = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if depth == 0
                     && menu_item(ui, egui_phosphor::regular::GEAR, "Collection settings...")
                         .clicked()
                 {
                     open_collection_settings = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item(ui, egui_phosphor::regular::PLUS, "Add request").clicked() {
                     action_add_request = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if menu_item(
                     ui,
@@ -1253,16 +1253,16 @@ impl ApiClient {
                 .clicked()
                 {
                     add_subfolder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item(ui, egui_phosphor::regular::PENCIL_SIMPLE, "Rename").clicked() {
                     start_rename = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 if menu_item(ui, egui_phosphor::regular::COPY, "Duplicate").clicked() {
                     duplicate_folder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 ui.separator();
                 if menu_item_danger(
@@ -1273,7 +1273,7 @@ impl ApiClient {
                 .clicked()
                 {
                     delete_folder = true;
-                    ui.close_menu();
+                    ui.close();
                 }
             });
 
@@ -1420,7 +1420,7 @@ mod rename_caret_tests {
             crate::model::Theme::Dark,
         ] {
             crate::theme::apply_style(&ctx, theme);
-            let caret = ctx.style().visuals.text_cursor.stroke;
+            let caret = ctx.global_style().visuals.text_cursor.stroke;
             assert_eq!(caret.color, crate::theme::accent());
             assert!(caret.width >= 2.0);
         }
@@ -1432,23 +1432,25 @@ mod rename_caret_tests {
         let mut text = "http://127.0.0.1:6000/api/v1/web/neighbourhoods/bedok".to_string();
         let mut id = egui::Id::NULL;
         for frame in 0..2 {
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
                     let resp = ui.text_edit_singleline(&mut text);
                     id = resp.id;
                     if frame == 0 {
                         resp.request_focus();
                     } else {
-                        crate::widgets::caret_at_end(ctx, resp.id, &text);
+                        crate::widgets::caret_at_end(ui.ctx(), resp.id, &text);
                     }
                 });
-            });
+            })
+            .textures_delta
+            .clear();
         }
         let range = egui::text_edit::TextEditState::load(&ctx, id)
             .and_then(|s| s.cursor.char_range())
             .expect("cursor range stored");
         let len = text.chars().count();
-        assert_eq!(range.primary.index, len);
-        assert_eq!(range.secondary.index, len);
+        assert_eq!(range.primary.index.0, len);
+        assert_eq!(range.secondary.index.0, len);
     }
 }

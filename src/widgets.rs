@@ -31,6 +31,12 @@ pub fn substitute_kvs(rows: &[KvRow], env: Option<&Environment>) -> Vec<KvRow> {
         .collect()
 }
 
+/// Borderless `TextEdit` frame. A custom frame replaces the text margin, so this
+/// keeps egui's default `Margin::symmetric(4, 2)`.
+pub fn text_edit_no_frame() -> egui::Frame {
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))
+}
+
 /// Square X/close button with a red-tinted hover state.
 pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
     let size = egui::vec2(20.0, 20.0);
@@ -39,7 +45,7 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
         let hovered = resp.hovered();
         if hovered {
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(5.0), with_alpha(C_RED, 44));
+                .rect_filled(rect, egui::CornerRadius::same(5), with_alpha(C_RED, 44));
         }
         let color = if hovered { C_RED } else { muted() };
         ui.painter().text(
@@ -79,13 +85,13 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
     let btn = egui::Button::new(rich)
         .fill(egui::Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE)
-        .rounding(egui::Rounding::same(8.0))
+        .corner_radius(egui::CornerRadius::same(8))
         .min_size(egui::vec2(90.0, 30.0));
     let resp = ui.add(btn).on_hover_cursor(egui::CursorIcon::PointingHand);
     if show_dot && ui.is_rect_visible(resp.rect) {
         let font = egui::FontId::new(13.0, egui::FontFamily::Proportional);
         let label_w = ui
-            .fonts(|f| f.layout_no_wrap(label.to_string(), font, egui::Color32::WHITE))
+            .fonts_mut(|f| f.layout_no_wrap(label.to_string(), font, egui::Color32::WHITE))
             .size()
             .x;
         let dot_x = resp.rect.center().x + (label_w / 2.0) + 8.0;
@@ -114,7 +120,7 @@ pub fn elide(text: &str, max_width: f32, font: &egui::FontId, ui: &egui::Ui) -> 
         return String::new();
     }
     let measure = |s: &str| {
-        ui.fonts(|f| f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE))
+        ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE))
             .size()
             .x
     };
@@ -231,15 +237,16 @@ fn paint_kv_drag_card(
     );
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
-        egui::Id::new("kv_drag_card"),
+        egui::Id::unique("kv_drag_card"),
     ));
-    let rounding = egui::Rounding::same(5.0);
+    let rounding = egui::CornerRadius::same(5);
     painter.add(ui.visuals().popup_shadow.as_shape(rect, rounding));
     painter.rect(
         rect,
         rounding,
         elevated(),
         egui::Stroke::new(1.0_f32, with_alpha(accent(), 140)),
+        egui::StrokeKind::Middle,
     );
     let y = rect.center().y;
     let mut x = rect.left() + 12.0;
@@ -360,7 +367,7 @@ pub fn render_kv_table(
     // so they stay stable when the ghost row transitions to a real row
     // (which adds a checkbox in front of the TextEdits). Without stable
     // IDs, egui reassigns auto-IDs and the user's focus is lost mid-type.
-    let id_salt = egui::Id::new(("kv_table", title));
+    let id_salt = egui::Id::unique(("kv_table", title));
 
     // While a row of this table is dragged it is lifted out (drawn as a
     // floating card) and the rest close up around an eased gap at the drop
@@ -399,7 +406,7 @@ pub fn render_kv_table(
             .min(row_count - 2)
     });
     let order: Vec<usize> = (0..row_count)
-        .filter(|&i| drag.as_ref().map_or(true, |d| d.from != i))
+        .filter(|&i| drag.as_ref().is_none_or(|d| d.from != i))
         .collect();
     let mut centers: Vec<f32> = Vec::new();
     let mut slot = 0usize;
@@ -426,14 +433,14 @@ pub fn render_kv_table(
         // Focus below adds a thin accent line when the user enters it.
         // No zebra — the per-row separators already pair key↔value, and
         // stripes on top of them read as double row structure.
-        let row_frame = egui::Frame::none()
+        let row_frame = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
-            .rounding(egui::Rounding::same(5.0))
-            .inner_margin(egui::Margin::symmetric(5.0, 3.0));
-        let row_rect = egui::Frame::none()
+            .corner_radius(egui::CornerRadius::same(5))
+            .inner_margin(egui::Margin::symmetric(5, 3));
+        let row_rect = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
-            .rounding(egui::Rounding::same(5.0))
-            .inner_margin(egui::Margin::symmetric(0.0, 0.0))
+            .corner_radius(egui::CornerRadius::same(5))
+            .inner_margin(egui::Margin::symmetric(0, 0))
             .show(ui, |ui| {
                 let row_inner = row_frame.show(ui, |ui| {
                     let mut row_has_focus = false;
@@ -500,7 +507,7 @@ pub fn render_kv_table(
                                             border()
                                         },
                                     ))
-                                    .rounding(egui::Rounding::same(3.0)),
+                                    .corner_radius(egui::CornerRadius::same(3)),
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text(if row.enabled {
@@ -530,7 +537,7 @@ pub fn render_kv_table(
                                 .id(id_salt.with((i, "key")))
                                 .hint_text(if is_last_blank { hint("Key") } else { hint("") })
                                 .text_color(text_color)
-                                .frame(false),
+                                .frame(text_edit_no_frame()),
                         );
                         if key_resp.changed() {
                             sanitize_pasted(&mut row.key);
@@ -551,7 +558,7 @@ pub fn render_kv_table(
                                 })
                                 .text_color(text_color)
                                 .password(sensitive_value)
-                                .frame(false),
+                                .frame(text_edit_no_frame()),
                         );
                         if val_resp.changed() {
                             sanitize_pasted(&mut row.value);
@@ -571,7 +578,7 @@ pub fn render_kv_table(
                                         hint("")
                                     })
                                     .text_color(text_color)
-                                    .frame(false),
+                                    .frame(text_edit_no_frame()),
                             );
                             if desc_resp.changed() {
                                 sanitize_pasted(&mut row.description);
@@ -594,7 +601,7 @@ pub fn render_kv_table(
                                     )
                                     .fill(egui::Color32::TRANSPARENT)
                                     .stroke(egui::Stroke::NONE)
-                                    .rounding(egui::Rounding::same(5.0)),
+                                    .corner_radius(egui::CornerRadius::same(5)),
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text("Remove row");
@@ -616,13 +623,14 @@ pub fn render_kv_table(
                     if row_has_focus {
                         ui.painter().rect_stroke(
                             row_resp.rect.expand(0.5),
-                            egui::Rounding::same(5.0),
+                            egui::CornerRadius::same(5),
                             egui::Stroke::new(1.0_f32, accent().linear_multiply(0.8)),
+                            egui::StrokeKind::Middle,
                         );
                     } else if row_hovered && drag.is_none() {
                         ui.painter().rect_filled(
                             row_resp.rect,
-                            egui::Rounding::same(5.0),
+                            egui::CornerRadius::same(5),
                             with_alpha(text(), 8),
                         );
                     }
@@ -766,8 +774,9 @@ pub fn render_single_tab(
         // same affordance the sidebar rows use during reorder.
         ui.painter().rect_stroke(
             rect,
-            egui::Rounding::same(8.0),
+            egui::CornerRadius::same(8),
             egui::Stroke::new(1.5_f32, accent()),
+            egui::StrokeKind::Middle,
         );
     }
     if resp.hovered() && dragging_some_tab && ui.ctx().input(|i| i.pointer.any_down()) {
@@ -802,11 +811,11 @@ pub fn render_single_tab(
         } else {
             egui::Color32::TRANSPARENT
         };
-        let rounding = egui::Rounding {
-            nw: 6.0,
-            ne: 6.0,
-            sw: 0.0,
-            se: 0.0,
+        let rounding = egui::CornerRadius {
+            nw: 6,
+            ne: 6,
+            sw: 0,
+            se: 0,
         };
         ui.painter().rect_filled(rect, rounding, tab_bg);
 
@@ -910,8 +919,11 @@ pub fn render_single_tab(
     if ui.is_rect_visible(close_rect) {
         let hovered = close_resp.hovered();
         if hovered {
-            ui.painter()
-                .rect_filled(close_rect, egui::Rounding::same(5.0), with_alpha(C_RED, 44));
+            ui.painter().rect_filled(
+                close_rect,
+                egui::CornerRadius::same(5),
+                with_alpha(C_RED, 44),
+            );
         }
         let color = if hovered { C_RED } else { muted() };
         ui.painter().text(
@@ -996,35 +1008,35 @@ pub fn render_single_tab(
         if is_draft {
             if ui.button("Save to folder...").clicked() {
                 action = TabAction::SaveDraft;
-                ui.close_menu();
+                ui.close();
             }
             ui.separator();
         }
         if ui.button("Duplicate tab").clicked() {
             action = TabAction::Duplicate;
-            ui.close_menu();
+            ui.close();
         }
         let pin_label = if is_pinned { "Unpin tab" } else { "Pin tab" };
         if ui.button(pin_label).clicked() {
             action = TabAction::TogglePin;
-            ui.close_menu();
+            ui.close();
         }
         ui.separator();
         if ui.button("Close").clicked() {
             action = TabAction::Close;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Close others").clicked() {
             action = TabAction::CloseOthers;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Close all").clicked() {
             action = TabAction::CloseAll;
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Rename").clicked() {
             action = TabAction::StartRename;
-            ui.close_menu();
+            ui.close();
         }
     });
 
@@ -1082,13 +1094,14 @@ pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Respon
         if resp.hovered() {
             ui.painter().rect_filled(
                 rect,
-                egui::Rounding::same(6.0),
+                egui::CornerRadius::same(6),
                 with_alpha(accent(), if is_light() { 16 } else { 24 }),
             );
             ui.painter().rect_stroke(
                 rect.shrink(0.5),
-                egui::Rounding::same(6.0),
+                egui::CornerRadius::same(6),
                 egui::Stroke::new(1.0_f32, with_alpha(accent(), 64)),
+                egui::StrokeKind::Middle,
             );
         }
         ui.painter().text(
@@ -1159,7 +1172,7 @@ pub struct LinkClick {
 }
 
 fn link_click_id() -> egui::Id {
-    egui::Id::new("response_link_click")
+    egui::Id::unique("response_link_click")
 }
 
 /// Hand a clicked link to the response panel, which owns the action menu.
@@ -1183,12 +1196,12 @@ pub fn link_aware_text(
     let output = ui
         .allocate_ui_with_layout(size, layout, |ui| text_edit.min_size(size).show(ui))
         .inner;
-    let resp = output.response;
+    let resp = output.response.response;
     let Some(pointer) = resp.hover_pos() else {
         return resp;
     };
     let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
-    let char_idx = cursor.ccursor.index;
+    let char_idx = cursor.index.0;
     let Some(byte_idx) = text.char_indices().nth(char_idx).map(|(i, _)| i) else {
         return resp;
     };
@@ -1198,10 +1211,10 @@ pub fn link_aware_text(
     let char_of = |b: usize| text[..b].chars().count();
     let a = output
         .galley
-        .pos_from_ccursor(egui::text::CCursor::new(char_of(range.start)));
+        .pos_from_cursor(egui::text::CCursor::new(char_of(range.start)));
     let b = output
         .galley
-        .pos_from_ccursor(egui::text::CCursor::new(char_of(range.end)));
+        .pos_from_cursor(egui::text::CCursor::new(char_of(range.end)));
     if (a.bottom() - b.bottom()).abs() < 1.0 {
         let y = output.galley_pos.y + a.bottom() - 1.0;
         ui.painter().line_segment(
@@ -1244,7 +1257,7 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
                 ui.visuals().widgets.hovered.bg_fill
             };
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(4.0), fill);
+                .rect_filled(rect, egui::CornerRadius::same(4), fill);
         }
         let icon_color = if danger {
             danger_red()
@@ -1386,7 +1399,7 @@ fn render_json_tree_inner(
             if ui.is_rect_visible(rect) {
                 if resp.hovered() {
                     ui.painter()
-                        .rect_filled(rect, egui::Rounding::same(3.0), elevated());
+                        .rect_filled(rect, egui::CornerRadius::same(3), elevated());
                 }
                 let mut x = rect.left() + 16.0 * depth as f32 + 18.0;
                 let y = rect.center().y;
@@ -1502,8 +1515,8 @@ fn attach_path_menu(resp: &egui::Response, path: &str) {
     };
     resp.context_menu(|ui| {
         if ui.button(&label).clicked() {
-            ui.ctx().output_mut(|o| o.copied_text = path.clone());
-            ui.close_menu();
+            ui.ctx().copy_text(path.clone());
+            ui.close();
         }
     });
 }
@@ -1633,7 +1646,7 @@ pub fn render_time_breakdown(
                 egui::vec2(width, 8.0),
             );
             ui.painter()
-                .rect_filled(bar, egui::Rounding::same(2.0), color);
+                .rect_filled(bar, egui::CornerRadius::same(2), color);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(format!("{} ms", dur_ms))
@@ -1711,7 +1724,7 @@ pub fn render_size_breakdown(
             let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
             ui.painter().rect_filled(
                 rect,
-                egui::Rounding::same(4.0),
+                egui::CornerRadius::same(4),
                 accent.linear_multiply(0.25),
             );
             ui.label(egui::RichText::new(title).strong().color(text()).size(13.0));
@@ -1838,11 +1851,12 @@ mod tests {
             ..Default::default()
         };
         let mut changed = false;
-        let out = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 changed = super::render_kv_table(ui, "Params", rows, true);
             });
         });
+        out.textures_delta.clear();
         (changed, out.shapes)
     }
 

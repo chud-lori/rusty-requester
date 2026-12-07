@@ -87,16 +87,16 @@ impl ApiClient {
                         .size(11.0),
                     );
                     ui.add_space(4.0);
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(panel_dark())
                         .stroke(egui::Stroke::new(1.0_f32, border()))
-                        .rounding(egui::Rounding::same(6.0))
-                        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
                             ui.add(
                                 egui::TextEdit::multiline(&mut curl_cmd.to_string())
                                     .font(egui::FontId::monospace(11.5))
-                                    .frame(false)
+                                    .frame(text_edit_no_frame())
                                     .desired_width(f32::INFINITY)
                                     .desired_rows(2)
                                     .interactive(false),
@@ -185,7 +185,7 @@ impl ApiClient {
             self.spawn_update();
         }
         if copy_curl {
-            ctx.output_mut(|o| o.copied_text = curl_cmd.to_string());
+            ctx.copy_text(curl_cmd.to_string());
             self.show_toast("Update command copied — paste in your terminal");
         }
         if open_releases {
@@ -250,11 +250,11 @@ impl ApiClient {
                 );
                 ui.add_space(10.0);
 
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .rounding(egui::Rounding::same(6.0))
-                    .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         for finding in warning.findings.iter().take(6) {
                             ui.label(
@@ -285,7 +285,7 @@ impl ApiClient {
                                     .strong(),
                             )
                             .fill(accent())
-                            .rounding(egui::Rounding::same(6.0)),
+                            .corner_radius(egui::CornerRadius::same(6)),
                         )
                         .clicked()
                     {
@@ -356,11 +356,11 @@ impl ApiClient {
                     .size(11.5),
                 );
                 ui.add_space(8.0);
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .rounding(egui::Rounding::same(6.0))
-                    .inner_margin(egui::Margin::symmetric(10.0, 9.0))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(10, 9))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
@@ -469,14 +469,14 @@ impl ApiClient {
             )
         };
 
-        egui::Area::new(egui::Id::new("post_update_banner"))
+        egui::Area::new(egui::Id::unique("post_update_banner"))
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -16.0))
             .show(ctx, |ui| {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(bg())
                     .stroke(egui::Stroke::new(1.5_f32, border_color))
-                    .rounding(10.0)
-                    .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+                    .corner_radius(10)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
                     .show(ui, |ui| {
                         ui.set_max_width(320.0);
                         ui.vertical(|ui| {
@@ -591,7 +591,7 @@ fn render_update_steps(ui: &mut egui::Ui, phase: UpdatePhase) {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 1.0), egui::Sense::hover());
                 ui.painter().rect_filled(
                     rect,
-                    egui::Rounding::same(1.0),
+                    egui::CornerRadius::same(1),
                     if active {
                         with_alpha(accent(), 140)
                     } else {
@@ -607,11 +607,12 @@ fn render_update_progress_strip(ui: &mut egui::Ui, time: f64) {
     let width = ui.available_width().max(220.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 8.0), egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, egui::Rounding::same(4.0), elevated());
+        .rect_filled(rect, egui::CornerRadius::same(4), elevated());
     ui.painter().rect_stroke(
         rect,
-        egui::Rounding::same(4.0),
+        egui::CornerRadius::same(4),
         egui::Stroke::new(1.0_f32, border()),
+        egui::StrokeKind::Middle,
     );
 
     let segment_width = rect.width() * 0.32;
@@ -624,7 +625,7 @@ fn render_update_progress_strip(ui: &mut egui::Ui, time: f64) {
     .intersect(rect);
     ui.painter().rect_filled(
         segment,
-        egui::Rounding::same(4.0),
+        egui::CornerRadius::same(4),
         with_alpha(accent(), 210),
     );
 }

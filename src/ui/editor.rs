@@ -40,7 +40,7 @@ fn auth_header(ui: &mut egui::Ui) {
 
 fn auth_field_row(
     ui: &mut egui::Ui,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
     label: &str,
     value: &mut String,
     placeholder: &str,
@@ -57,10 +57,10 @@ fn auth_field_row(
     } else {
         with_alpha(elevated(), 54)
     };
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
-        .rounding(egui::Rounding::same(7.0))
-        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -77,7 +77,7 @@ fn auth_field_row(
                             .hint_text(hint(placeholder))
                             .password(password)
                             .text_color(text())
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -112,7 +112,7 @@ fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> eg
                         border()
                     },
                 ))
-                .rounding(egui::Rounding::same(4.0)),
+                .corner_radius(egui::CornerRadius::same(4)),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(hover_text);
@@ -123,15 +123,15 @@ fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> eg
 }
 
 impl ApiClient {
-    pub(crate) fn render_central(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_central(&mut self, ui: &mut egui::Ui) {
         let theme_bg = crate::theme::palette_for(self.effective_theme()).bg;
         egui::CentralPanel::default()
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(theme_bg)
-                    .inner_margin(egui::Margin::symmetric(0.0, 0.0)),
+                    .inner_margin(egui::Margin::symmetric(0, 0)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 // Defensive floor: paint the full panel rect with the
                 // theme bg BEFORE any children render. Without this, if
                 // any child widget (scroll track, code editor, etc.)
@@ -139,7 +139,7 @@ impl ApiClient {
                 // fill, the OS default (near-black) bleeds through as a
                 // "black strip".
                 ui.painter()
-                    .rect_filled(ui.max_rect(), egui::Rounding::ZERO, theme_bg);
+                    .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, theme_bg);
                 self.render_tabs_bar(ui);
 
                 // Collection overview — activated via sidebar folder's
@@ -160,7 +160,7 @@ impl ApiClient {
                                 ui.add(
                                     egui::Image::from_texture(tex)
                                         .fit_to_exact_size(egui::vec2(96.0, 96.0))
-                                        .rounding(egui::Rounding::same(18.0)),
+                                        .corner_radius(egui::CornerRadius::same(18)),
                                 );
                             }
                             ui.add_space(12.0);
@@ -183,16 +183,16 @@ impl ApiClient {
                     return;
                 }
 
-                egui::Frame::none()
+                egui::Frame::NONE
                     .inner_margin(egui::Margin {
                         // Tight left margin — sidebar ends here, we want central
                         // content to start right after without a visible dead
                         // zone. The background layer paints bg() underneath so
                         // the tiny sliver between panels is invisible.
-                        left: 10.0,
-                        right: 16.0,
-                        top: 10.0,
-                        bottom: 8.0,
+                        left: 10,
+                        right: 16,
+                        top: 10,
+                        bottom: 8,
                     })
                     .show(ui, |ui| {
                         self.render_url_bar(ui);
@@ -263,13 +263,13 @@ impl ApiClient {
         let bar_height = 38.0;
         #[cfg(target_os = "macos")]
         let titlebar_drag_height = 28.0;
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(crate::theme::bg())
             .inner_margin(egui::Margin {
-                left: 10.0,
-                right: 10.0,
-                top: if cfg!(target_os = "macos") { 0.0 } else { 4.0 },
-                bottom: 0.0,
+                left: 10,
+                right: 10,
+                top: if cfg!(target_os = "macos") { 0 } else { 4 },
+                bottom: 0,
             })
             .show(ui, |ui| {
                 #[cfg(target_os = "macos")]
@@ -311,8 +311,8 @@ impl ApiClient {
                         egui::vec2(scroll_width, bar_height),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            // egui 0.29's horizontal-only ScrollArea reads
-                            // `raw_scroll_delta.x` — a regular mouse wheel
+                            // egui's horizontal-only ScrollArea reads
+                            // `smooth_scroll_delta.x` — a regular mouse wheel
                             // produces y-only delta, so without help the
                             // strip won't scroll on wheel. When the
                             // pointer is over this region and only a
@@ -321,8 +321,9 @@ impl ApiClient {
                             // it as horizontal scroll.
                             if ui.rect_contains_pointer(ui.max_rect()) {
                                 ui.ctx().input_mut(|i| {
-                                    if i.raw_scroll_delta.x == 0.0 && i.raw_scroll_delta.y != 0.0 {
-                                        i.raw_scroll_delta = egui::vec2(i.raw_scroll_delta.y, 0.0);
+                                    if i.smooth_scroll_delta.x == 0.0
+                                        && i.smooth_scroll_delta.y != 0.0
+                                    {
                                         i.smooth_scroll_delta =
                                             egui::vec2(i.smooth_scroll_delta.y, 0.0);
                                     }
@@ -401,13 +402,14 @@ impl ApiClient {
                                                 );
                                                 ui.painter().rect_filled(
                                                     edit_rect,
-                                                    egui::Rounding::same(4.0),
+                                                    egui::CornerRadius::same(4),
                                                     panel_dark(),
                                                 );
                                                 ui.painter().rect_stroke(
                                                     edit_rect,
-                                                    egui::Rounding::same(4.0),
+                                                    egui::CornerRadius::same(4),
                                                     egui::Stroke::new(1.5_f32, accent()),
+                                                    egui::StrokeKind::Middle,
                                                 );
                                                 let inner = edit_rect.shrink2(egui::vec2(6.0, 2.0));
                                                 let edit_resp = ui.put(
@@ -416,7 +418,7 @@ impl ApiClient {
                                                         &mut self.rename_request_text,
                                                     )
                                                     .desired_width(inner.width())
-                                                    .frame(false)
+                                                    .frame(text_edit_no_frame())
                                                     .text_color(text())
                                                     .font(egui::FontId::new(
                                                         12.0,
@@ -485,7 +487,7 @@ impl ApiClient {
                         if hovered {
                             ui.painter().rect_filled(
                                 plus_rect,
-                                egui::Rounding::same(4.0),
+                                egui::CornerRadius::same(4),
                                 crate::theme::elevated(),
                             );
                         }
@@ -614,10 +616,10 @@ impl ApiClient {
         // mismatch inside vs outside the rectangle; the thin border
         // is the only differentiator. This gives the row structure
         // without the previous dark-on-dark contrast illusion.
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(bg())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -660,7 +662,7 @@ impl ApiClient {
                                 "https://api.example.com/endpoint  (or paste a cURL command)",
                             ))
                             .font(egui::TextStyle::Monospace)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     );
                     if url_edit.changed() {
                         let trimmed = self.editing_url.trim_start();
@@ -848,10 +850,10 @@ impl ApiClient {
         // Use whatever vertical space we've been given by the caller
         // (render_central allocates the request section with a fixed
         // height so the user can drag-resize the split).
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(bg())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let avail = ui.available_height();
@@ -1032,16 +1034,17 @@ impl ApiClient {
             // purple/orange, true/false/null pink/red. For non-JSON
             // raw text the layouter just tokenizes quoted strings and
             // numbers, which is a sensible fallback for most bodies.
-            let mut layouter = |ui: &egui::Ui, s: &str, wrap_width: f32| {
+            let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
+                let s = s.as_str();
                 let mut job = build_json_layout_job_content_only_with_search(s, "");
                 job.wrap.max_width = wrap_width;
-                ui.fonts(|f| f.layout_job(job))
+                ui.fonts_mut(|f| f.layout_job(job))
             };
             if ui
                 .add_sized(
                     [ui.available_width(), avail_h],
                     egui::TextEdit::multiline(&mut self.editing_body)
-                        .frame(false)
+                        .frame(text_edit_no_frame())
                         .hint_text(hint("Request body (JSON, text, ...)"))
                         .font(egui::TextStyle::Monospace)
                         .layouter(&mut layouter),
@@ -1542,7 +1545,7 @@ impl ApiClient {
         let mut changed = false;
         let mut to_remove: Option<usize> = None;
         let row_count = self.editing_extractors.len();
-        let id_salt = egui::Id::new("extractors_table");
+        let id_salt = egui::Id::unique("extractors_table");
         for (i, ex) in self.editing_extractors.iter_mut().enumerate() {
             let is_ghost = i == row_count - 1 && ex.variable.is_empty() && ex.expression.is_empty();
             ui.horizontal(|ui| {
@@ -1565,7 +1568,7 @@ impl ApiClient {
                             .id(id_salt.with((i, "var")))
                             .hint_text(if is_ghost { "var_name" } else { "" })
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1606,7 +1609,7 @@ impl ApiClient {
                             .hint_text(if expr_enabled && is_ghost { hint } else { "" })
                             .interactive(expr_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1726,7 +1729,7 @@ impl ApiClient {
         let mut changed = false;
         let mut to_remove: Option<usize> = None;
         let row_count = self.editing_assertions.len();
-        let id_salt = egui::Id::new("assertions_table");
+        let id_salt = egui::Id::unique("assertions_table");
 
         for (i, asr) in self.editing_assertions.iter_mut().enumerate() {
             let is_ghost =
@@ -1807,7 +1810,7 @@ impl ApiClient {
                             })
                             .interactive(expr_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1852,7 +1855,7 @@ impl ApiClient {
                             })
                             .interactive(expected_enabled)
                             .text_color(color)
-                            .frame(false),
+                            .frame(text_edit_no_frame()),
                     )
                     .changed()
                 {
@@ -1901,12 +1904,12 @@ impl ApiClient {
         };
         let (req_count, sub_count) = count_requests_and_folders(&folder_snapshot);
 
-        egui::Frame::none()
+        egui::Frame::NONE
             .inner_margin(egui::Margin {
-                left: 32.0,
-                right: 32.0,
-                top: 26.0,
-                bottom: 10.0,
+                left: 32,
+                right: 32,
+                top: 26,
+                bottom: 10,
             })
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
@@ -1951,11 +1954,11 @@ impl ApiClient {
                                 .color(muted()),
                         );
                         ui.add_space(4.0);
-                        let desc_resp = egui::Frame::none()
+                        let desc_resp = egui::Frame::NONE
                             .fill(elevated())
                             .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(egui::Rounding::same(8.0))
-                            .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(10, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.add_sized(
@@ -1966,7 +1969,7 @@ impl ApiClient {
                                         )
                                         .desired_rows(4)
                                         .desired_width(f32::INFINITY)
-                                        .frame(false),
+                                        .frame(text_edit_no_frame()),
                                 )
                             })
                             .inner;
@@ -2002,7 +2005,7 @@ impl ApiClient {
                                     if resp.hovered() {
                                         ui.painter().rect_filled(
                                             rect,
-                                            egui::Rounding::same(5.0),
+                                            egui::CornerRadius::same(5),
                                             elevated(),
                                         );
                                     }

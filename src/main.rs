@@ -2574,7 +2574,8 @@ impl eframe::App for ApiClient {
         track_window_focus(&mut self.window_focus_seen, raw_input);
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
         // Fire the startup warning (if any) exactly once. Using a
         // toast means the user sees it but doesn't need to dismiss a
         // modal just to start working.
@@ -2719,7 +2720,7 @@ impl eframe::App for ApiClient {
         // input" — so typing in a TextEdit, Body editor, or search
         // box isn't hijacked. When nothing's focused, ↑/↓ step
         // through the flat request list in the sidebar.
-        let can_arrow_nav = !ctx.wants_keyboard_input()
+        let can_arrow_nav = !ctx.egui_wants_keyboard_input()
             && !self.show_command_palette
             && !self.show_actions_palette
             && !self.show_env_modal
@@ -2967,11 +2968,11 @@ impl eframe::App for ApiClient {
         // of our fill, not the other way around. Theme-aware so light
         // mode doesn't get a black gutter strip.
         {
-            let screen_rect = ctx.screen_rect();
+            let screen_rect = ctx.content_rect();
             let bg = theme::palette_for(display_theme).bg;
             ctx.layer_painter(egui::LayerId::background()).rect_filled(
                 screen_rect,
-                egui::Rounding::ZERO,
+                egui::CornerRadius::ZERO,
                 bg,
             );
         }
@@ -2980,10 +2981,10 @@ impl eframe::App for ApiClient {
         // via `macos_menu::install`). On other platforms we render an
         // in-window bar across the top.
         #[cfg(not(target_os = "macos"))]
-        self.render_menu_bar(ctx);
-        self.render_sidebar(ctx);
-        self.render_snippet_panel(ctx);
-        self.render_central(ctx);
+        self.render_menu_bar(ui);
+        self.render_sidebar(ui);
+        self.render_snippet_panel(ui);
+        self.render_central(ui);
         self.render_paste_modal(ctx);
         self.render_runner_modal(ctx);
         self.render_backup_modal(ctx);

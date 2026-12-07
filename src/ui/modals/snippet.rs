@@ -1,7 +1,7 @@
 use super::*;
 
 impl ApiClient {
-    pub(crate) fn render_snippet_panel(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_snippet_panel(&mut self, ui: &mut egui::Ui) {
         if !self.show_snippet_panel {
             return;
         }
@@ -18,16 +18,16 @@ impl ApiClient {
         let mut copy_raw_clicked = false;
         let mut close_clicked = false;
 
-        egui::SidePanel::right("snippet_panel")
+        egui::Panel::right("snippet_panel")
             .resizable(true)
-            .default_width(380.0)
-            .width_range(280.0..=600.0)
+            .default_size(380.0)
+            .size_range(280.0..=600.0)
             .frame(
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(bg())
-                    .inner_margin(egui::Margin::symmetric(10.0, 10.0)),
+                    .inner_margin(egui::Margin::symmetric(10, 10)),
             )
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("Code snippet")
@@ -95,10 +95,10 @@ impl ApiClient {
                     });
                 });
                 ui.add_space(8.0);
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .rounding(egui::Rounding::same(8.0))
+                    .corner_radius(egui::CornerRadius::same(8))
                     .inner_margin(10.0)
                     .show(ui, |ui| {
                         let avail_h = ui.available_height();
@@ -140,16 +140,17 @@ impl ApiClient {
                                     let mut text = snippet.clone();
                                     let lang = self.snippet_lang;
                                     let mut layouter =
-                                        move |ui: &egui::Ui, s: &str, wrap_width: f32| {
+                                        move |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
+ let s = s.as_str();
                                             let mut job =
                                                 build_snippet_layout_job_content_only(s, lang);
                                             job.wrap.max_width = wrap_width;
-                                            ui.fonts(|f| f.layout_job(job))
+                                            ui.fonts_mut(|f| f.layout_job(job))
                                         };
                                     ui.add(
                                         egui::TextEdit::multiline(&mut text)
                                             .code_editor()
-                                            .frame(false)
+                                            .frame(text_edit_no_frame())
                                             .interactive(false)
                                             .desired_width(f32::INFINITY)
                                             .layouter(&mut layouter),
@@ -160,12 +161,12 @@ impl ApiClient {
             });
 
         if copy_clicked {
-            ctx.output_mut(|o| o.copied_text = snippet);
-            self.snippet_copied_at = Some(ctx.input(|i| i.time));
+            ui.ctx().copy_text(snippet);
+            self.snippet_copied_at = Some(ui.ctx().input(|i| i.time));
         }
         if copy_raw_clicked {
-            ctx.output_mut(|o| o.copied_text = raw_snippet);
-            self.snippet_copied_at = Some(ctx.input(|i| i.time));
+            ui.ctx().copy_text(raw_snippet);
+            self.snippet_copied_at = Some(ui.ctx().input(|i| i.time));
         }
         if close_clicked {
             self.show_snippet_panel = false;

@@ -396,7 +396,7 @@ fn render_env_diff_group(
     .default_open(!matches!(title, "Unchanged"))
     .show(ui, |ui| {
         for entry in entries {
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(with_alpha(
                     if matches!(title, "Unchanged") {
                         border()
@@ -405,8 +405,8 @@ fn render_env_diff_group(
                     },
                     if is_light() { 12 } else { 18 },
                 ))
-                .rounding(egui::Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.add_sized(

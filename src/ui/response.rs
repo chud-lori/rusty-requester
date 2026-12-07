@@ -48,10 +48,10 @@ impl ApiClient {
             }
 
             let sc = status_color(&self.response_status);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(with_alpha(sc, if is_light() { 22 } else { 34 }))
-                .rounding(egui::Rounding::same(5.0))
-                .inner_margin(egui::Margin::symmetric(7.0, 2.0))
+                .corner_radius(egui::CornerRadius::same(5))
+                .inner_margin(egui::Margin::symmetric(7, 2))
                 .show(ui, |ui| {
                     ui.label(
                         egui::RichText::new(&self.response_status)
@@ -214,7 +214,7 @@ impl ApiClient {
                     );
                     if ui.is_rect_visible(rect) {
                         if bg != egui::Color32::TRANSPARENT {
-                            ui.painter().rect_filled(rect, egui::Rounding::ZERO, bg);
+                            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, bg);
                         }
                         ui.painter().text(
                             egui::pos2(rect.left() + 4.0, rect.center().y),
@@ -244,10 +244,10 @@ impl ApiClient {
     fn render_failed_state(&mut self, ui: &mut egui::Ui, cancelled: bool) {
         let full_w = ui.available_width();
         let full_h = ui.available_height().max(160.0);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(panel_dark())
             .inner_margin(16.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let margin = 32.0;
@@ -512,11 +512,11 @@ impl ApiClient {
                     egui::vec2(find_w, 32.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(sunken())
                             .stroke(egui::Stroke::new(1.0_f32, with_alpha(border(), 185)))
-                            .rounding(egui::Rounding::same(6.0))
-                            .inner_margin(egui::Margin::symmetric(horizontal_margin, 4.0))
+                            .corner_radius(egui::CornerRadius::same(6))
+                            .inner_margin(egui::Margin::symmetric(horizontal_margin as i8, 4))
                             .show(ui, |ui| {
                                 ui.set_min_width(content_w);
                                 ui.set_max_width(content_w);
@@ -570,7 +570,7 @@ impl ApiClient {
                                     egui::TextEdit::singleline(&mut self.body_search_query)
                                         .id(search_id)
                                         .hint_text(hint("Find"))
-                                        .frame(false),
+                                        .frame(text_edit_no_frame()),
                                 );
                                 if self.body_search_focus_pending {
                                     self.body_search_focus_pending = false;
@@ -637,8 +637,7 @@ impl ApiClient {
             }
         }
         if copy_clicked {
-            ui.ctx()
-                .output_mut(|o| o.copied_text = self.response_text.clone());
+            ui.ctx().copy_text(self.response_text.clone());
             self.response_copied_at = Some(ui.ctx().input(|i| i.time));
         }
         if save_clicked {
@@ -680,10 +679,10 @@ impl ApiClient {
         if self.is_loading {
             let full_w = ui.available_width();
             let full_h = ui.available_height().max(120.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(panel_dark())
                 .inner_margin(16.0)
-                .rounding(10.0)
+                .corner_radius(10)
                 .stroke(egui::Stroke::new(1.0_f32, border()))
                 .show(ui, |ui| {
                     let margin = 32.0;
@@ -717,10 +716,10 @@ impl ApiClient {
         if self.response_status.is_empty() {
             let full_w = ui.available_width();
             let full_h = ui.available_height().max(120.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(panel_dark())
                 .inner_margin(16.0)
-                .rounding(10.0)
+                .corner_radius(10)
                 .stroke(egui::Stroke::new(1.0_f32, border()))
                 .show(ui, |ui| {
                     // Force the Frame to expand to the full size of the
@@ -791,10 +790,10 @@ impl ApiClient {
 
         let full_w = ui.available_width();
         let full_h = ui.available_height().max(120.0);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(panel_dark())
             .inner_margin(12.0)
-            .rounding(10.0)
+            .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
                 let margin = 24.0;
@@ -907,7 +906,8 @@ impl ApiClient {
                                         let search = self.body_search_query.clone();
                                         let active_match = self.body_search_active_match;
                                         let mut layouter =
-                                            move |ui: &egui::Ui, s: &str, _wrap_width: f32| {
+                                            move |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap_width: f32| {
+ let s = s.as_str();
                                                 let mut job =
                                                     build_json_layout_job_content_only_with_search_active(
                                                         s,
@@ -915,7 +915,7 @@ impl ApiClient {
                                                         Some(active_match),
                                                     );
                                                 job.wrap.max_width = f32::INFINITY;
-                                                ui.fonts(|f| f.layout_job(job))
+                                                ui.fonts_mut(|f| f.layout_job(job))
                                             };
                                         let editor_size = egui::vec2(
                                             text_w.min(ui.available_width().max(0.0)),
@@ -925,7 +925,7 @@ impl ApiClient {
                                             ui,
                                             editor_size,
                                             egui::TextEdit::multiline(&mut buf)
-                                                .frame(false)
+                                                .frame(text_edit_no_frame())
                                                 .desired_width(f32::INFINITY)
                                                 .font(egui::TextStyle::Monospace)
                                                 .layouter(&mut layouter),
@@ -958,7 +958,7 @@ impl ApiClient {
                                         let filter = self.body_tree_filter.to_lowercase();
                                         render_json_tree(
                                             ui,
-                                            egui::Id::new("resp_tree_root"),
+                                            egui::Id::unique("resp_tree_root"),
                                             "",
                                             &v,
                                             &filter,
@@ -986,7 +986,7 @@ impl ApiClient {
                                     ui.add_sized(
                                         editor_size,
                                         egui::TextEdit::multiline(&mut buf)
-                                            .frame(false)
+                                            .frame(text_edit_no_frame())
                                             .desired_width(editor_size.x),
                                     );
                                 }
@@ -1001,7 +1001,8 @@ impl ApiClient {
                                     let search = self.body_search_query.clone();
                                     let active_match = self.body_search_active_match;
                                     let mut layouter =
-                                        move |ui: &egui::Ui, s: &str, _wrap_width: f32| {
+                                        move |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap_width: f32| {
+ let s = s.as_str();
                                             let mut job =
                                                 build_json_layout_job_content_only_with_search_active(
                                                     s,
@@ -1009,7 +1010,7 @@ impl ApiClient {
                                                     Some(active_match),
                                                 );
                                             job.wrap.max_width = f32::INFINITY;
-                                            ui.fonts(|f| f.layout_job(job))
+                                            ui.fonts_mut(|f| f.layout_job(job))
                                         };
                                     let editor_size = egui::vec2(
                                         ui.available_width().max(0.0),
@@ -1019,7 +1020,7 @@ impl ApiClient {
                                         ui,
                                         editor_size,
                                         egui::TextEdit::multiline(&mut buf)
-                                            .frame(false)
+                                            .frame(text_edit_no_frame())
                                             .desired_width(f32::INFINITY)
                                             .font(egui::TextStyle::Monospace)
                                             .layouter(&mut layouter),
@@ -1129,7 +1130,7 @@ impl ApiClient {
             return;
         };
         let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let area = egui::Area::new(egui::Id::new("response_link_menu"))
+        let area = egui::Area::new(egui::Id::unique("response_link_menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(link.pos + egui::vec2(0.0, 6.0))
             .show(ctx, |ui| {
@@ -1544,7 +1545,7 @@ fn render_body_view_selector(
                     }))
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(6.0))
+                    .corner_radius(egui::CornerRadius::same(6))
                     .min_size(egui::vec2(54.0, 28.0)),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1712,12 +1713,12 @@ fn build_folded_display(
 fn render_event_row(ui: &mut egui::Ui, idx: usize, ev: &crate::sse::SseEvent, total: usize) {
     let event_label = ev.event_type.as_deref().unwrap_or("message");
     let default_open = idx + 1 == total; // latest is expanded
-    let id = egui::Id::new(("sse_event", idx, ev.timestamp_ms));
+    let id = egui::Id::unique(("sse_event", idx, ev.timestamp_ms));
 
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(panel_dark())
-        .rounding(egui::Rounding::same(4.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(10, 6))
         .stroke(egui::Stroke::new(1.0_f32, border()))
         .show(ui, |ui| {
             egui::CollapsingHeader::new(header_richtext(idx + 1, event_label, ev))
@@ -1752,7 +1753,7 @@ fn render_event_row(ui: &mut egui::Ui, idx: usize, ev: &crate::sse::SseEvent, to
                     ui.add_sized(
                         egui::vec2(ui.available_width(), h),
                         egui::TextEdit::multiline(&mut data_ref)
-                            .frame(false)
+                            .frame(text_edit_no_frame())
                             .desired_width(f32::INFINITY)
                             .font(egui::TextStyle::Monospace),
                     );
@@ -1788,14 +1789,14 @@ fn render_response_summary(
         return;
     };
 
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(summary.tint.linear_multiply(0.12))
         .stroke(egui::Stroke::new(
             1.0_f32,
             summary.tint.linear_multiply(0.45),
         ))
-        .rounding(egui::Rounding::same(7.0))
-        .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.label(
@@ -1973,11 +1974,11 @@ fn render_error_pill(ui: &mut egui::Ui, tint: egui::Color32, prefix: &str, detai
         egui::vec2(pill_w, 0.0),
         egui::Layout::top_down(egui::Align::Center),
         |ui| {
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(tint.linear_multiply(0.22))
                 .stroke(egui::Stroke::new(1.0_f32, tint.linear_multiply(0.55)))
-                .rounding(egui::Rounding::same(6.0))
-                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(

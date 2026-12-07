@@ -57,13 +57,13 @@ impl ApiClient {
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.set_min_width(640.0);
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(elevated())
                     .inner_margin(egui::Margin {
-                        left: 18.0,
-                        right: 12.0,
-                        top: 12.0,
-                        bottom: 12.0,
+                        left: 18,
+                        right: 12,
+                        top: 12,
+                        bottom: 12,
                     })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -142,10 +142,10 @@ impl ApiClient {
                 ui.add_space(6.0);
 
                 // Folder tree (scrollable)
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(panel_dark())
                     .stroke(egui::Stroke::new(1.0_f32, border()))
-                    .rounding(egui::Rounding::same(6.0))
+                    .corner_radius(egui::CornerRadius::same(6))
                     .inner_margin(4.0)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -365,7 +365,7 @@ impl ApiClient {
                 egui::Color32::TRANSPARENT
             };
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(4.0), bg);
+                .rect_filled(rect, egui::CornerRadius::same(4), bg);
             if is_selected {
                 ui.painter().line_segment(
                     [

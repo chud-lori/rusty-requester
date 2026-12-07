@@ -76,11 +76,11 @@ impl ApiClient {
                                 .color(muted()),
                         );
                         ui.add_space(4.0);
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(elevated())
                             .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(6.0)
-                            .inner_margin(egui::Margin::same(10.0))
+                            .corner_radius(6)
+                            .inner_margin(egui::Margin::same(10))
                             .show(ui, |ui| {
                                 ui.add_enabled_ui(!runner_busy, |ui| {
                                     if ui
@@ -146,11 +146,11 @@ impl ApiClient {
                                 .color(muted()),
                         );
                         ui.add_space(4.0);
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(elevated())
                             .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(6.0)
-                            .inner_margin(egui::Margin::same(10.0))
+                            .corner_radius(6)
+                            .inner_margin(egui::Margin::same(10))
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(
@@ -914,11 +914,11 @@ fn runner_result_cell(ui: &mut egui::Ui, selected: bool, value: &str) -> bool {
 }
 
 fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(elevated())
         .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(6.0)
-        .inner_margin(egui::Margin::same(10.0))
+        .corner_radius(6)
+        .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(

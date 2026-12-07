@@ -292,7 +292,8 @@ make help       # list all targets
 ```
 
 Or use Cargo directly: `cargo run`, `cargo build --release`, `cargo test`.
-Requires **Rust 1.73+**, installed via [rustup.rs](https://rustup.rs).
+Requires **Rust 1.95+**, installed via [rustup.rs](https://rustup.rs) (`rustup update`;
+Homebrew: `brew upgrade rust`).
 
 ---
 
