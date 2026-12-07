@@ -239,9 +239,7 @@ You only need to do this once.
 
 ### Privacy prompts on macOS (signing)
 
-macOS remembers an "Allow" (for example *"access files in your Documents
-folder"*, asked when a collection syncs to a folder there) per code
-signature. An ad-hoc signed build gets a new signature every time, so the
+macOS remembers an "Allow" for protected folders per code signature. An ad-hoc signed build gets a new signature every time, so the
 prompt comes back after each update. Builds signed with a fixed certificate
 keep the grant.
 
@@ -256,8 +254,8 @@ The first `make app` may ask to let `codesign` use the key: choose
 **Always Allow**. Release builds sign with the same certificate when the
 `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD` secrets are set in CI.
 
-Keeping the sync folder outside `~/Documents`, `~/Desktop` and
-`~/Downloads` avoids the prompt entirely.
+Keeping the sync folder outside the folders macOS protects avoids the
+prompt entirely.
 
 ### Uninstall
 

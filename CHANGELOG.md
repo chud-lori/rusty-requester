@@ -16,7 +16,7 @@ upgrades read old files cleanly.
 ### Fixed
 - **macOS stops re-asking for folder access after every update.** The app
   is now signed with a stable identity (`com.rustyrequester.app` plus a
-  self-signed certificate), so an "Allow" for Documents and similar
+  self-signed certificate), so an "Allow" for protected
   folders carries over to new versions. You'll be asked one last time
   after this update.
 

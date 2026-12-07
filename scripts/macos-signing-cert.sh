@@ -2,7 +2,7 @@
 #
 # Create the self-signed code-signing certificate `make app` signs with.
 #
-# macOS keys privacy grants (Documents, Desktop, ...) to the app's code
+# macOS keys privacy grants for protected folders to the app's code
 # signature. An ad-hoc signature changes on every build, so each update
 # asks again. A fixed certificate keeps the identity stable.
 #
