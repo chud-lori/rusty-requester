@@ -1336,7 +1336,7 @@ impl ApiClient {
                 self.open_collection_settings(&folder_id);
             }
             if delete_folder {
-                self.delete_folder(&folder_id);
+                self.confirm_delete_folder_id = Some(folder_id.clone());
             }
         }
     }
