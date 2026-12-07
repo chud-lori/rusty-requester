@@ -14,23 +14,19 @@ impl ApiClient {
         let res = AppModal::new("about_modal", "About Rusty Requester")
             .size(ModalSize::Sm)
             .show(ctx, |ui, _first| {
-                let open_url = |ctx: &egui::Context, url: &str| {
-                    ctx.open_url(egui::OpenUrl {
-                        url: url.to_string(),
-                        new_tab: true,
-                    });
-                };
-                let link_row = |ui: &mut egui::Ui, label: &str, url: &str, ctx: &egui::Context| {
-                    if ui
-                        .link(
-                            egui::RichText::new(label)
-                                .size(t.fs_body)
-                                .color(t.accent_text),
-                        )
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        open_url(ctx, url);
+                let link_row = |ui: &mut egui::Ui, label: &str, url: &str| {
+                    let row = ListRow {
+                        label,
+                        leading: RowLeading::None,
+                        trailing: Some(egui_phosphor::regular::ARROW_UP_RIGHT),
+                        selected: false,
+                        indent: 0.0,
+                    };
+                    if list_row(ui, row, egui::Sense::click()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl {
+                            url: url.to_string(),
+                            new_tab: true,
+                        });
                     }
                 };
 
@@ -61,24 +57,24 @@ impl ApiClient {
                         .size(t.fs_body)
                         .color(t.text),
                 );
-                link_row(
-                    ui,
-                    "GitHub repository",
-                    "https://github.com/chud-lori/rusty-requester",
-                    ctx,
-                );
-                link_row(
-                    ui,
-                    "Report an issue",
-                    "https://github.com/chud-lori/rusty-requester/issues",
-                    ctx,
-                );
-                link_row(
-                    ui,
-                    "Creator: Lori (@chud-lori)",
-                    "https://github.com/chud-lori",
-                    ctx,
-                );
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    link_row(
+                        ui,
+                        "GitHub repository",
+                        "https://github.com/chud-lori/rusty-requester",
+                    );
+                    link_row(
+                        ui,
+                        "Report an issue",
+                        "https://github.com/chud-lori/rusty-requester/issues",
+                    );
+                    link_row(
+                        ui,
+                        "Creator: Lori (@chud-lori)",
+                        "https://github.com/chud-lori",
+                    );
+                });
                 ui.label(
                     egui::RichText::new("MIT Licensed · © Lori (@chud-lori)")
                         .size(t.fs_caption)

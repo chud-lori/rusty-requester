@@ -419,12 +419,16 @@ impl ApiClient {
                             ui.label(
                                 egui::RichText::new(&title)
                                     .color(text())
-                                    .size(13.0)
+                                    .size(tokens().fs_body)
                                     .strong(),
                             );
                             if !success {
                                 ui.add_space(2.0);
-                                ui.label(egui::RichText::new(&detail).color(muted()).size(11.0));
+                                ui.label(
+                                    egui::RichText::new(&detail)
+                                        .color(muted())
+                                        .size(tokens().fs_caption),
+                                );
                             }
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
@@ -433,7 +437,7 @@ impl ApiClient {
                                         egui::Button::new(
                                             egui::RichText::new("View log")
                                                 .color(text())
-                                                .size(11.0),
+                                                .size(tokens().fs_caption),
                                         )
                                         .fill(elevated())
                                         .min_size(egui::vec2(80.0, 22.0)),
@@ -447,7 +451,7 @@ impl ApiClient {
                                         egui::Button::new(
                                             egui::RichText::new("Dismiss")
                                                 .color(muted())
-                                                .size(11.0),
+                                                .size(tokens().fs_caption),
                                         )
                                         .fill(egui::Color32::TRANSPARENT)
                                         .min_size(egui::vec2(70.0, 22.0)),
@@ -521,7 +525,7 @@ fn render_update_steps(ui: &mut egui::Ui, phase: UpdatePhase) {
             ui.label(
                 egui::RichText::new(format!("{} {}", egui_phosphor::regular::CIRCLE, label))
                     .color(color)
-                    .size(11.0),
+                    .size(tokens().fs_caption),
             );
             if index < 2 {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 1.0), egui::Sense::hover());
@@ -612,7 +616,7 @@ fn is_noisy_progress_line(line: &str) -> bool {
     progress_chars * 100 / trimmed.chars().count().max(1) > 80
 }
 
-fn truncate_middle(value: &str, max_chars: usize) -> String {
+pub(super) fn truncate_middle(value: &str, max_chars: usize) -> String {
     let count = value.chars().count();
     if count <= max_chars {
         return value.to_string();

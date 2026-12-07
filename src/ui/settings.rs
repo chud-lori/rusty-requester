@@ -1,6 +1,7 @@
 use crate::model::Theme;
 use crate::theme::*;
 use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
+use crate::widgets::section_header;
 use crate::{in_app_update_supported, spawn_update_check, ApiClient, UpdateCheckOutcome};
 use eframe::egui;
 
@@ -30,6 +31,7 @@ impl ApiClient {
             .show_with_footer(
                 ctx,
                 |ui, _first| {
+                    section_header(ui, "Requests", None);
                     label(ui, "Request timeout (seconds)");
                     ui.add(
                         egui::DragValue::new(&mut self.editing_settings.timeout_sec)
@@ -72,7 +74,7 @@ impl ApiClient {
                          Dangerous on the public internet; useful for internal dev APIs.",
                     );
 
-                    ui.add_space(4.0);
+                    section_header(ui, "Appearance", None);
                     label(ui, "Theme");
                     ui.horizontal(|ui| {
                         let mut th = self.editing_settings.theme;
@@ -87,19 +89,7 @@ impl ApiClient {
                          HTTP method colors and status pills are tuned per theme.",
                     );
 
-                    ui.add_space(4.0);
-                    ui.checkbox(
-                        &mut self.editing_settings.workspace_sync_enabled,
-                        "Enable Workspace Sync",
-                    );
-                    help(
-                        ui,
-                        "Optional local workflow for Git workspace import/export and \
-                         OpenAPI refresh. Off by default; no background Git or \
-                         network sync runs automatically.",
-                    );
-
-                    ui.add_space(4.0);
+                    section_header(ui, "Updates", None);
                     ui.checkbox(
                         &mut self.editing_settings.check_updates_on_launch,
                         "Check for updates on launch",
@@ -216,6 +206,18 @@ impl ApiClient {
                         }
                         _ => {}
                     }
+
+                    section_header(ui, "Data", None);
+                    ui.checkbox(
+                        &mut self.editing_settings.workspace_sync_enabled,
+                        "Enable Workspace Sync",
+                    );
+                    help(
+                        ui,
+                        "Optional local workflow for Git workspace import/export and \
+                         OpenAPI refresh. Off by default; no background Git or \
+                         network sync runs automatically.",
+                    );
                 },
                 |ui| {
                     if ui
