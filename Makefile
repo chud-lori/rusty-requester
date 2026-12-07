@@ -12,6 +12,8 @@ RELEASE_BIN    := $(TARGET_DIR)/release/rusty-requester
 ICON_PNG       := assets/icon.png
 BUNDLE_DIR     := $(TARGET_DIR)/bundle
 APP_BUNDLE     := $(BUNDLE_DIR)/$(APP_NAME).app
+# Stable signing identity so macOS privacy grants survive updates (scripts/macos-signing-cert.sh).
+SIGN_IDENTITY  ?= Rusty Requester Local Signing
 
 DMG_PATH       := $(BUNDLE_DIR)/$(APP_NAME).dmg
 # Release-asset filenames. Versioned so CDN caches can't serve stale
@@ -112,6 +114,14 @@ bundle-mac: $(RELEASE_BIN) $(ICON_PNG)
 	  '  <key>LSMinimumSystemVersion</key><string>10.13</string>' \
 	  '</dict>' \
 	  '</plist>' > $(APP_BUNDLE)/Contents/Info.plist
+	# Sign last: any later change to the bundle breaks the signature
+	@if security find-identity -p codesigning 2>/dev/null | grep -qF '"$(SIGN_IDENTITY)"'; then \
+	  codesign --force --timestamp=none --identifier $(BUNDLE_ID) --sign "$(SIGN_IDENTITY)" $(APP_BUNDLE); \
+	else \
+	  echo "⚠ signing identity '$(SIGN_IDENTITY)' not found, signing ad-hoc: macOS will re-ask for privacy access after each update (run scripts/macos-signing-cert.sh)"; \
+	  codesign --force --sign - --identifier $(BUNDLE_ID) $(APP_BUNDLE); \
+	fi
+	@codesign --verify --deep --strict $(APP_BUNDLE)
 
 $(RELEASE_BIN):
 	$(MAKE) release
