@@ -40,6 +40,28 @@ jobs:
       - name: Ensure clean build
         run: cargo clean
 
+      # Stable signing identity so macOS privacy grants survive updates (scripts/macos-signing-cert.sh).
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "::warning::MACOS_CERT_P12 secret not set — the app will be signed ad-hoc"
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS=$(openssl rand -hex 16)
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          # codesign only finds identities in the search list
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+
       - name: Build universal DMG
         run: make dmg-universal
 
@@ -48,6 +70,8 @@ jobs:
           set -e
           BIN=target/bundle/RustyRequester.app/Contents/MacOS/RustyRequester
           file "$BIN"
+          codesign -dv target/bundle/RustyRequester.app
+          codesign -d -r- target/bundle/RustyRequester.app
           OUT=$("$BIN" --version)
           echo "binary reports: $OUT"
           # Cross-check: when triggered by a tag push (`v0.5.1`), the

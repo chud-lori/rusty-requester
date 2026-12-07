@@ -22,3 +22,6 @@ SKILL.md
 
 # Local Claude Code config
 .claude/
+
+# Signing certificate exports (scripts/macos-signing-cert.sh).
+*.p12
