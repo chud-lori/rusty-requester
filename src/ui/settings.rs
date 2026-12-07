@@ -1,5 +1,6 @@
 use crate::model::Theme;
 use crate::theme::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 use crate::{in_app_update_supported, spawn_update_check, ApiClient, UpdateCheckOutcome};
 use eframe::egui;
 
@@ -10,294 +11,230 @@ impl ApiClient {
         if !self.show_settings_modal {
             return;
         }
-        let mut open = self.show_settings_modal;
         let mut do_save = false;
         let mut do_cancel = false;
         let mut do_check_updates = false;
         let mut do_inline_update_now = false;
         let mut do_open_releases_url: Option<String> = None;
 
-        egui::Window::new(
-            egui::RichText::new("SETTINGS")
-                .size(12.0)
-                .strong()
-                .color(muted()),
-        )
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .default_width(440.0)
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .show(ctx, |ui| {
-            ui.set_min_width(420.0);
+        let t = tokens();
+        let label = |ui: &mut egui::Ui, s: &str| {
+            ui.label(egui::RichText::new(s).size(t.fs_body).color(t.text));
+        };
+        let help = |ui: &mut egui::Ui, s: &str| {
+            ui.label(egui::RichText::new(s).size(t.fs_caption).color(t.muted));
+        };
 
-            ui.label(
-                egui::RichText::new("Request timeout (seconds)")
-                    .size(11.5)
-                    .color(muted()),
-            );
-            ui.add(
-                egui::DragValue::new(&mut self.editing_settings.timeout_sec)
-                    .range(0..=3600)
-                    .speed(1.0)
-                    .suffix(" s"),
-            );
-            ui.label(
-                egui::RichText::new("0 disables the timeout (requests can hang forever).")
-                    .size(10.5)
-                    .color(muted()),
-            );
-            ui.add_space(10.0);
+        let res = AppModal::new("settings_modal", "Settings")
+            .size(ModalSize::Md)
+            .show_with_footer(
+                ctx,
+                |ui, _first| {
+                    label(ui, "Request timeout (seconds)");
+                    ui.add(
+                        egui::DragValue::new(&mut self.editing_settings.timeout_sec)
+                            .range(0..=3600)
+                            .speed(1.0)
+                            .suffix(" s"),
+                    );
+                    help(ui, "0 disables the timeout (requests can hang forever).");
+                    ui.add_space(4.0);
 
-            ui.label(
-                egui::RichText::new("Max response body (MB)")
-                    .size(11.5)
-                    .color(muted()),
-            );
-            ui.add(
-                egui::DragValue::new(&mut self.editing_settings.max_body_mb)
-                    .range(0..=2048)
-                    .speed(1.0)
-                    .suffix(" MB"),
-            );
-            ui.label(
-                egui::RichText::new(
-                    "Responses larger than this are truncated with a banner. \
+                    label(ui, "Max response body (MB)");
+                    ui.add(
+                        egui::DragValue::new(&mut self.editing_settings.max_body_mb)
+                            .range(0..=2048)
+                            .speed(1.0)
+                            .suffix(" MB"),
+                    );
+                    help(
+                        ui,
+                        "Responses larger than this are truncated with a banner. \
                          0 disables the cap (huge payloads may OOM the app).",
-                )
-                .size(10.5)
-                .color(muted()),
-            );
-            ui.add_space(10.0);
+                    );
+                    ui.add_space(4.0);
 
-            ui.label(egui::RichText::new("Proxy URL").size(11.5).color(muted()));
-            ui.add_space(5.0);
-            settings_text_field(
-                ui,
-                &mut self.editing_settings.proxy_url,
-                "http://proxy:8080 (leave empty for direct)",
-            );
-            ui.add_space(10.0);
+                    label(ui, "Proxy URL");
+                    settings_text_field(
+                        ui,
+                        &mut self.editing_settings.proxy_url,
+                        "http://proxy:8080 (leave empty for direct)",
+                    );
+                    ui.add_space(4.0);
 
-            ui.checkbox(
-                &mut self.editing_settings.verify_tls,
-                "Verify TLS certificates",
-            );
-            ui.label(
-                egui::RichText::new(
-                    "Unchecked = accept self-signed / expired certs. \
+                    ui.checkbox(
+                        &mut self.editing_settings.verify_tls,
+                        "Verify TLS certificates",
+                    );
+                    help(
+                        ui,
+                        "Unchecked = accept self-signed / expired certs. \
                          Dangerous on the public internet; useful for internal dev APIs.",
-                )
-                .size(10.5)
-                .color(muted()),
-            );
+                    );
 
-            ui.add_space(10.0);
-            ui.label(egui::RichText::new("Theme").size(11.0).color(muted()));
-            ui.horizontal(|ui| {
-                let mut t = self.editing_settings.theme;
-                ui.selectable_value(&mut t, Theme::Dark, "Dark");
-                ui.selectable_value(&mut t, Theme::Light, "Light");
-                ui.selectable_value(&mut t, Theme::Postman, "Postman");
-                self.editing_settings.theme = t;
-            });
-            ui.label(
-                egui::RichText::new(
-                    "Light theme flips egui's chrome (panels, text, borders). \
+                    ui.add_space(4.0);
+                    label(ui, "Theme");
+                    ui.horizontal(|ui| {
+                        let mut th = self.editing_settings.theme;
+                        ui.selectable_value(&mut th, Theme::Dark, "Dark");
+                        ui.selectable_value(&mut th, Theme::Light, "Light");
+                        ui.selectable_value(&mut th, Theme::Postman, "Postman");
+                        self.editing_settings.theme = th;
+                    });
+                    help(
+                        ui,
+                        "Light theme flips egui's chrome (panels, text, borders). \
                          HTTP method colors and status pills are tuned per theme.",
-                )
-                .size(10.5)
-                .color(muted()),
-            );
+                    );
 
-            ui.add_space(10.0);
-            ui.checkbox(
-                &mut self.editing_settings.workspace_sync_enabled,
-                "Enable Workspace Sync",
-            );
-            ui.label(
-                egui::RichText::new(
-                    "Optional local workflow for Git workspace import/export and \
+                    ui.add_space(4.0);
+                    ui.checkbox(
+                        &mut self.editing_settings.workspace_sync_enabled,
+                        "Enable Workspace Sync",
+                    );
+                    help(
+                        ui,
+                        "Optional local workflow for Git workspace import/export and \
                          OpenAPI refresh. Off by default; no background Git or \
                          network sync runs automatically.",
-                )
-                .size(10.5)
-                .color(muted()),
-            );
+                    );
 
-            ui.add_space(10.0);
-            ui.checkbox(
-                &mut self.editing_settings.check_updates_on_launch,
-                "Check for updates on launch",
-            );
-            ui.label(
-                egui::RichText::new(
-                    "Silent GET to the public latest.json metadata once per launch. \
+                    ui.add_space(4.0);
+                    ui.checkbox(
+                        &mut self.editing_settings.check_updates_on_launch,
+                        "Check for updates on launch",
+                    );
+                    help(
+                        ui,
+                        "Silent GET to the public latest.json metadata once per launch. \
                          No account, no telemetry — disable for zero outbound traffic.",
-                )
-                .size(10.5)
-                .color(muted()),
-            );
-            ui.add_space(4.0);
-            if ui
-                .add(
-                    egui::Button::new(
-                        egui::RichText::new("Check for updates now")
-                            .size(11.0)
-                            .color(text()),
-                    )
-                    .fill(elevated())
-                    .min_size(egui::vec2(0.0, 26.0)),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .clicked()
-            {
-                do_check_updates = true;
-            }
+                    );
+                    if ui
+                        .add(secondary_button("Check for updates now").min_size(FOOTER_BUTTON))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        do_check_updates = true;
+                    }
 
-            let available = self.update_available.clone();
-            let inline_state = if available.is_some() {
-                "available"
-            } else if matches!(self.manual_update_check, UpdateCheckOutcome::Checking) {
-                "checking"
-            } else if matches!(self.manual_update_check, UpdateCheckOutcome::Failed(_)) {
-                "failed"
-            } else if matches!(self.manual_update_check, UpdateCheckOutcome::NoUpdate) {
-                "uptodate"
-            } else {
-                "idle"
-            };
-            match inline_state {
-                "checking" => {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(
-                            egui::RichText::new("Checking GitHub…")
-                                .size(11.0)
-                                .color(muted()),
-                        );
-                    });
-                }
-                "uptodate" => {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}  You're on the latest version (v{})",
-                            egui_phosphor::regular::CHECK,
-                            env!("CARGO_PKG_VERSION"),
-                        ))
-                        .size(11.0)
-                        .color(muted()),
-                    );
-                }
-                "failed" => {
-                    let reason = match &self.manual_update_check {
-                        UpdateCheckOutcome::Failed(reason) => reason.as_str(),
-                        _ => "Update check failed",
+                    let available = self.update_available.clone();
+                    let inline_state = if available.is_some() {
+                        "available"
+                    } else if matches!(self.manual_update_check, UpdateCheckOutcome::Checking) {
+                        "checking"
+                    } else if matches!(self.manual_update_check, UpdateCheckOutcome::Failed(_)) {
+                        "failed"
+                    } else if matches!(self.manual_update_check, UpdateCheckOutcome::NoUpdate) {
+                        "uptodate"
+                    } else {
+                        "idle"
                     };
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}  Could not check for updates: {}",
-                            egui_phosphor::regular::WARNING,
-                            reason
-                        ))
-                        .size(11.0)
-                        .color(C_ORANGE),
-                    );
-                }
-                "available" => {
-                    let tag = available.unwrap_or_default();
-                    let version = tag.trim_start_matches('v');
-                    let release_url = format!(
-                        "https://github.com/chud-lori/rusty-requester/releases/tag/{}",
-                        tag,
-                    );
-                    let in_app_ok = in_app_update_supported();
-                    ui.add_space(8.0);
-                    egui::Frame::NONE
-                        .fill(elevated())
-                        .stroke(egui::Stroke::new(1.0_f32, success_green()))
-                        .corner_radius(egui::CornerRadius::same(6))
-                        .inner_margin(egui::Margin::symmetric(10, 8))
-                        .show(ui, |ui| {
+                    match inline_state {
+                        "checking" => {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(
+                                    egui::RichText::new("Checking GitHub…")
+                                        .size(t.fs_caption)
+                                        .color(t.muted),
+                                );
+                            });
+                        }
+                        "uptodate" => {
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "Update available: v{}  (you're on v{})",
-                                    version,
+                                    "{}  You're on the latest version (v{})",
+                                    egui_phosphor::regular::CHECK,
                                     env!("CARGO_PKG_VERSION"),
                                 ))
-                                .size(12.0)
-                                .strong()
-                                .color(text()),
+                                .size(t.fs_caption)
+                                .color(t.muted),
                             );
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                if in_app_ok
-                                    && ui
-                                        .add(
-                                            egui::Button::new(
-                                                egui::RichText::new("Update now")
-                                                    .color(egui::Color32::WHITE)
-                                                    .strong()
-                                                    .size(11.0),
+                        }
+                        "failed" => {
+                            let reason = match &self.manual_update_check {
+                                UpdateCheckOutcome::Failed(reason) => reason.as_str(),
+                                _ => "Update check failed",
+                            };
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{}  Could not check for updates: {}",
+                                    egui_phosphor::regular::WARNING,
+                                    reason
+                                ))
+                                .size(t.fs_caption)
+                                .color(t.warning),
+                            );
+                        }
+                        "available" => {
+                            let tag = available.unwrap_or_default();
+                            let version = tag.trim_start_matches('v');
+                            let release_url = format!(
+                                "https://github.com/chud-lori/rusty-requester/releases/tag/{}",
+                                tag,
+                            );
+                            let in_app_ok = in_app_update_supported();
+                            egui::Frame::NONE
+                                .fill(t.sunken)
+                                .corner_radius(egui::CornerRadius::same(4))
+                                .inner_margin(egui::Margin::symmetric(10, 8))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Update available: v{}  (you're on v{})",
+                                            version,
+                                            env!("CARGO_PKG_VERSION"),
+                                        ))
+                                        .font(font_medium(t.fs_body))
+                                        .color(t.success),
+                                    );
+                                    ui.add_space(6.0);
+                                    ui.horizontal(|ui| {
+                                        if in_app_ok
+                                            && ui
+                                                .add(
+                                                    primary_button("Update now")
+                                                        .min_size(FOOTER_BUTTON),
+                                                )
+                                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                .clicked()
+                                        {
+                                            do_inline_update_now = true;
+                                        }
+                                        if ui
+                                            .add(
+                                                secondary_button("Release notes")
+                                                    .min_size(FOOTER_BUTTON),
                                             )
-                                            .fill(accent())
-                                            .min_size(egui::vec2(110.0, 26.0)),
-                                        )
-                                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                        .clicked()
-                                {
-                                    do_inline_update_now = true;
-                                }
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("Release notes")
-                                                .color(text())
-                                                .size(11.0),
-                                        )
-                                        .fill(elevated())
-                                        .min_size(egui::vec2(110.0, 26.0)),
-                                    )
-                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                    .clicked()
-                                {
-                                    do_open_releases_url = Some(release_url);
-                                }
-                            });
-                        });
-                }
-                _ => {}
-            }
-
-            ui.add_space(14.0);
-            ui.separator();
-            ui.add_space(6.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Cancel").clicked() {
-                    do_cancel = true;
-                }
-                let save_btn = egui::Button::new(
-                    egui::RichText::new("Save")
-                        .color(egui::Color32::WHITE)
-                        .strong(),
-                )
-                .fill(accent())
-                .min_size(egui::vec2(80.0, 28.0));
-                if ui.add(save_btn).clicked() {
-                    do_save = true;
-                }
-            });
-
-            ui.input(|i| {
-                if i.key_pressed(egui::Key::Escape) {
-                    do_cancel = true;
-                }
-            });
-        });
-        self.show_settings_modal = open;
+                                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                            .clicked()
+                                        {
+                                            do_open_releases_url = Some(release_url);
+                                        }
+                                    });
+                                });
+                        }
+                        _ => {}
+                    }
+                },
+                |ui| {
+                    if ui
+                        .add(primary_button("Save").min_size(FOOTER_BUTTON))
+                        .clicked()
+                    {
+                        do_save = true;
+                    }
+                    if ui
+                        .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                        .clicked()
+                    {
+                        do_cancel = true;
+                    }
+                },
+            );
+        if res.close_requested {
+            self.show_settings_modal = false;
+        }
 
         if do_save {
             self.state.settings = self.editing_settings.clone();
@@ -339,20 +276,10 @@ impl ApiClient {
 }
 
 fn settings_text_field(ui: &mut egui::Ui, value: &mut String, placeholder: &str) -> egui::Response {
-    egui::Frame::NONE
-        .fill(elevated())
-        .stroke(egui::Stroke::new(1.0_f32, border()))
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::symmetric(10, 5))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width().max(240.0));
-            ui.add_sized(
-                [ui.available_width(), 22.0],
-                egui::TextEdit::singleline(value)
-                    .hint_text(hint(placeholder))
-                    .frame(crate::widgets::text_edit_no_frame())
-                    .desired_width(f32::INFINITY),
-            )
-        })
-        .inner
+    ui.add(
+        egui::TextEdit::singleline(value)
+            .hint_text(hint(placeholder))
+            .margin(egui::vec2(8.0, 5.0))
+            .desired_width(f32::INFINITY),
+    )
 }

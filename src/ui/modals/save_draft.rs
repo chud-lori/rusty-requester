@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
     pub(crate) fn begin_save_draft(&mut self, idx: usize) {
@@ -545,52 +546,53 @@ impl ApiClient {
             draft_url
         };
 
-        let mut open = true;
-        egui::Window::new("Save changes?")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .fixed_size([380.0, 0.0])
-            .show(ctx, |ui| {
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} has unsaved changes. Save these changes to avoid losing your work.",
-                        display_url
-                    ))
-                    .color(text())
-                    .size(13.0),
-                );
-                ui.add_space(16.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Don't save").clicked() {
-                        self.close_tab_force(idx);
-                        self.confirm_close_draft_idx = None;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let save_btn = ui.add(
-                            egui::Button::new(
-                                egui::RichText::new("Save changes").color(egui::Color32::WHITE),
+        let t = tokens();
+        let (mut dont_save, mut save, mut cancel) = (false, false, false);
+        let res = AppModal::new("confirm_close_draft", "Save changes?")
+            .size(ModalSize::Sm)
+            .show_with_footer(
+                ctx,
+                |ui, _first| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} has unsaved changes. Save these changes to avoid losing your work.",
+                            display_url
+                        ))
+                        .color(t.text)
+                        .size(t.fs_body),
+                    );
+                },
+                |ui| {
+                    save = ui
+                        .add(primary_button("Save changes").min_size(FOOTER_BUTTON))
+                        .clicked();
+                    cancel = ui
+                        .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                        .clicked();
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        dont_save = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("Don't save")
+                                        .font(font_medium(t.fs_body))
+                                        .color(t.danger),
+                                )
+                                .min_size(FOOTER_BUTTON),
                             )
-                            .fill(accent()),
-                        );
-                        if save_btn.clicked() {
-                            self.confirm_close_draft_idx = None;
-                            self.begin_save_draft(idx);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.confirm_close_draft_idx = None;
-                        }
+                            .clicked();
                     });
-                });
-            });
-        if !open {
+                },
+            );
+        if dont_save {
+            self.close_tab_force(idx);
             self.confirm_close_draft_idx = None;
         }
-        // Esc dismisses the modal as Cancel — don't lose the draft,
-        // don't save, just put the user back where they were.
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if save {
+            self.confirm_close_draft_idx = None;
+            self.begin_save_draft(idx);
+        }
+        // Esc and the backdrop count as Cancel: keep the draft, save nothing.
+        if cancel || res.close_requested {
             self.confirm_close_draft_idx = None;
         }
     }
