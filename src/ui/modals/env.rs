@@ -122,7 +122,7 @@ impl ApiClient {
                         match tab {
                             EnvTab::Variables => {
                                 let mut vars = self.state.environments[idx].variables.clone();
-                                if render_kv_table(ui, "Variables", &mut vars, false) {
+                                if render_kv_table(ui, "", &mut vars, false) {
                                     self.state.environments[idx].variables = vars;
                                     self.save_state();
                                 }

@@ -294,13 +294,16 @@ pub fn render_kv_table(
 ) -> bool {
     let mut changed = false;
 
-    ui.label(
-        egui::RichText::new(title)
-            .size(11.0)
-            .strong()
-            .color(muted()),
-    );
-    ui.add_space(4.0);
+    // An empty title skips the label, for callers whose tab already names the table.
+    if !title.is_empty() {
+        ui.label(
+            egui::RichText::new(title)
+                .size(11.0)
+                .strong()
+                .color(muted()),
+        );
+        ui.add_space(4.0);
+    }
 
     if rows.last().map(|r| !r.is_blank()).unwrap_or(true) {
         rows.push(KvRow::empty());
@@ -901,13 +904,10 @@ pub fn render_single_tab(
     if ui.is_rect_visible(close_rect) {
         let hovered = close_resp.hovered();
         if hovered {
-            ui.painter().rect_filled(
-                close_rect,
-                egui::CornerRadius::same(5),
-                with_alpha(C_RED, 44),
-            );
+            ui.painter()
+                .rect_filled(close_rect, egui::CornerRadius::same(4), hover());
         }
-        let color = if hovered { C_RED } else { muted() };
+        let color = if hovered { text() } else { muted() };
         ui.painter().text(
             close_rect.center(),
             egui::Align2::CENTER_CENTER,
