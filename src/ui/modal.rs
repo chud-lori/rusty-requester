@@ -4,7 +4,6 @@ use crate::theme::*;
 use eframe::egui;
 
 /// Width preset: 400, 560 or 720 logical px, clamped to the viewport.
-#[allow(dead_code)] // Lg is used by the windows that wait on the composite widgets
 #[derive(Clone, Copy)]
 pub enum ModalSize {
     Sm,
@@ -31,7 +30,6 @@ pub struct AppModal<'a> {
 }
 
 pub struct ModalResult<R> {
-    #[allow(dead_code)] // read once a migrated body returns a value
     pub inner: R,
     /// X, Esc or a backdrop click; the caller clears its `show_*` flag.
     pub close_requested: bool,
