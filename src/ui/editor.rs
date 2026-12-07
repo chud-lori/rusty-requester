@@ -1545,7 +1545,7 @@ impl ApiClient {
         let mut changed = false;
         let mut to_remove: Option<usize> = None;
         let row_count = self.editing_extractors.len();
-        let id_salt = egui::Id::new("extractors_table");
+        let id_salt = egui::Id::unique("extractors_table");
         for (i, ex) in self.editing_extractors.iter_mut().enumerate() {
             let is_ghost = i == row_count - 1 && ex.variable.is_empty() && ex.expression.is_empty();
             ui.horizontal(|ui| {
@@ -1729,7 +1729,7 @@ impl ApiClient {
         let mut changed = false;
         let mut to_remove: Option<usize> = None;
         let row_count = self.editing_assertions.len();
-        let id_salt = egui::Id::new("assertions_table");
+        let id_salt = egui::Id::unique("assertions_table");
 
         for (i, asr) in self.editing_assertions.iter_mut().enumerate() {
             let is_ghost =

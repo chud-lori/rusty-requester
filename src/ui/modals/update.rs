@@ -469,7 +469,7 @@ impl ApiClient {
             )
         };
 
-        egui::Area::new(egui::Id::new("post_update_banner"))
+        egui::Area::new(egui::Id::unique("post_update_banner"))
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -16.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE

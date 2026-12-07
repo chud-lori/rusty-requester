@@ -237,7 +237,7 @@ fn paint_kv_drag_card(
     );
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
-        egui::Id::new("kv_drag_card"),
+        egui::Id::unique("kv_drag_card"),
     ));
     let rounding = egui::CornerRadius::same(5);
     painter.add(ui.visuals().popup_shadow.as_shape(rect, rounding));
@@ -367,7 +367,7 @@ pub fn render_kv_table(
     // so they stay stable when the ghost row transitions to a real row
     // (which adds a checkbox in front of the TextEdits). Without stable
     // IDs, egui reassigns auto-IDs and the user's focus is lost mid-type.
-    let id_salt = egui::Id::new(("kv_table", title));
+    let id_salt = egui::Id::unique(("kv_table", title));
 
     // While a row of this table is dragged it is lifted out (drawn as a
     // floating card) and the rest close up around an eased gap at the drop
@@ -1172,7 +1172,7 @@ pub struct LinkClick {
 }
 
 fn link_click_id() -> egui::Id {
-    egui::Id::new("response_link_click")
+    egui::Id::unique("response_link_click")
 }
 
 /// Hand a clicked link to the response panel, which owns the action menu.

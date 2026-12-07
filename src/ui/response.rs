@@ -958,7 +958,7 @@ impl ApiClient {
                                         let filter = self.body_tree_filter.to_lowercase();
                                         render_json_tree(
                                             ui,
-                                            egui::Id::new("resp_tree_root"),
+                                            egui::Id::unique("resp_tree_root"),
                                             "",
                                             &v,
                                             &filter,
@@ -1130,7 +1130,7 @@ impl ApiClient {
             return;
         };
         let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let area = egui::Area::new(egui::Id::new("response_link_menu"))
+        let area = egui::Area::new(egui::Id::unique("response_link_menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(link.pos + egui::vec2(0.0, 6.0))
             .show(ctx, |ui| {
@@ -1713,7 +1713,7 @@ fn build_folded_display(
 fn render_event_row(ui: &mut egui::Ui, idx: usize, ev: &crate::sse::SseEvent, total: usize) {
     let event_label = ev.event_type.as_deref().unwrap_or("message");
     let default_open = idx + 1 == total; // latest is expanded
-    let id = egui::Id::new(("sse_event", idx, ev.timestamp_ms));
+    let id = egui::Id::unique(("sse_event", idx, ev.timestamp_ms));
 
     egui::Frame::NONE
         .fill(panel_dark())

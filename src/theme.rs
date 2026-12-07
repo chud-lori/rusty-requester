@@ -380,7 +380,7 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     // strips behind scroll bars, code editors, or grid zebra stripes.
     style.visuals.extreme_bg_color = p.panel_dark;
     style.visuals.faint_bg_color = p.elevated;
-    style.visuals.code_bg_color = p.panel_dark;
+    style.visuals.code.bg_color = p.panel_dark;
     style.visuals.override_text_color = Some(p.text);
     style.visuals.selection.bg_fill =
         with_alpha(a, if matches!(theme, Theme::Dark) { 92 } else { 46 });

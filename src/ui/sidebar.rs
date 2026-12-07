@@ -865,7 +865,7 @@ impl ApiClient {
                             .desired_width(inner.width())
                             .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 0)))
                             .text_color(text())
-                            .vertical_align(egui::Align::Center)
+                            .align(egui::Align2::LEFT_CENTER)
                             .font(egui::FontId::new(12.5, egui::FontFamily::Proportional)),
                     );
                     // Hold the flag until focus lands — a one-shot request can
@@ -1055,7 +1055,7 @@ impl ApiClient {
                         .desired_width(edit_width)
                         .font(egui::TextStyle::Body)
                         .text_color(text())
-                        .vertical_align(egui::Align::Center)
+                        .align(egui::Align2::LEFT_CENTER)
                         .frame(text_edit_no_frame()),
                 );
                 // Same held-until-focused handoff as the request rename.
@@ -1122,7 +1122,7 @@ impl ApiClient {
                 btn_size,
             );
 
-            let plus_id = ui.id().with(("folder_plus", &folder_id));
+            let plus_id = ui.scope_id().with(("folder_plus", &folder_id));
             let plus_resp = ui
                 .interact(plus_rect, plus_id, egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1143,7 +1143,7 @@ impl ApiClient {
                 action_add_request = true;
             }
 
-            let dots_id = ui.id().with(("folder_dots", &folder_id));
+            let dots_id = ui.scope_id().with(("folder_dots", &folder_id));
             let dots_resp = ui
                 .interact(dots_rect, dots_id, egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1161,7 +1161,7 @@ impl ApiClient {
             );
             dots_resp.clone().on_hover_text("More options");
 
-            let popup_id = ui.id().with(("folder_menu", &folder_id));
+            let popup_id = ui.scope_id().with(("folder_menu", &folder_id));
             if dots_resp.clicked() {
                 egui::Popup::toggle_id(ui.ctx(), popup_id);
             }
