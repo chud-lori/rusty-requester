@@ -132,20 +132,12 @@ impl ApiClient {
                         });
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(egui_phosphor::regular::GEAR)
-                                        .size(14.0)
-                                        .color(muted()),
-                                )
-                                .min_size(egui::vec2(26.0, 24.0))
-                                .fill(egui::Color32::TRANSPARENT)
-                                .stroke(egui::Stroke::NONE),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Settings (timeout, body cap, proxy, TLS)")
-                            .clicked()
+                        if icon_btn(
+                            ui,
+                            egui_phosphor::regular::GEAR,
+                            "Settings (timeout, body cap, proxy, TLS)",
+                        )
+                        .clicked()
                         {
                             self.editing_settings = self.state.settings.clone();
                             self.show_settings_modal = true;
@@ -161,6 +153,17 @@ impl ApiClient {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let v = self.sidebar_view;
                     let tab_size = egui::vec2(130.0, 24.0);
+                    // Button::fill overrides every state in egui 0.38, so the hover fill comes from visuals.
+                    let add_tab = |ui: &mut egui::Ui, btn: egui::Button<'_>| {
+                        ui.scope(|ui| {
+                            let w = &mut ui.visuals_mut().widgets;
+                            w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                            w.hovered.weak_bg_fill = hover();
+                            w.active.weak_bg_fill = tokens().pressed;
+                            ui.add(btn)
+                        })
+                        .inner
+                    };
 
                     let coll_label = format!("Collections ({})", self.state.folders.len());
                     let coll_selected = v == SidebarView::Collections;
@@ -169,12 +172,10 @@ impl ApiClient {
                             .font(font_medium(tokens().fs_body))
                             .color(if coll_selected { text() } else { muted() }),
                     )
-                    .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
                     .min_size(tab_size);
-                    let coll_resp = ui
-                        .add(coll_btn)
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let coll_resp =
+                        add_tab(ui, coll_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
                     if coll_selected {
                         let y = coll_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
@@ -196,12 +197,10 @@ impl ApiClient {
                             .font(font_medium(tokens().fs_body))
                             .color(if hist_selected { text() } else { muted() }),
                     )
-                    .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::NONE)
                     .min_size(tab_size);
-                    let hist_resp = ui
-                        .add(hist_btn)
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let hist_resp =
+                        add_tab(ui, hist_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
                     if hist_selected {
                         let y = hist_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
