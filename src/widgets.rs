@@ -60,6 +60,19 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
         .on_hover_text(hover_text)
 }
 
+/// Adds a button with no fill at rest and the theme's hover and pressed fills.
+/// `Button::fill` would override every state, so the fills go through visuals.
+pub fn add_ghost_button(ui: &mut egui::Ui, btn: egui::Button<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+        w.hovered.weak_bg_fill = hover();
+        w.active.weak_bg_fill = tokens().pressed;
+        ui.add(btn)
+    })
+    .inner
+}
+
 pub fn tab_button<T: PartialEq + Copy>(ui: &mut egui::Ui, current: &mut T, value: T, label: &str) {
     tab_button_with_dot(ui, current, value, label, false);
 }
@@ -83,11 +96,10 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
         egui::RichText::new(label).color(muted()).size(13.0)
     };
     let btn = egui::Button::new(rich)
-        .fill(egui::Color32::TRANSPARENT)
         .stroke(egui::Stroke::NONE)
-        .corner_radius(egui::CornerRadius::same(8))
+        .corner_radius(egui::CornerRadius::same(4))
         .min_size(egui::vec2(90.0, 30.0));
-    let resp = ui.add(btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = add_ghost_button(ui, btn).on_hover_cursor(egui::CursorIcon::PointingHand);
     if show_dot && ui.is_rect_visible(resp.rect) {
         let font = egui::FontId::new(13.0, egui::FontFamily::Proportional);
         let label_w = ui

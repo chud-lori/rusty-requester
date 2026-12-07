@@ -153,18 +153,6 @@ impl ApiClient {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let v = self.sidebar_view;
                     let tab_size = egui::vec2(130.0, 24.0);
-                    // Button::fill paints every state, so the hover fill comes from visuals.
-                    let add_tab = |ui: &mut egui::Ui, btn: egui::Button<'_>| {
-                        ui.scope(|ui| {
-                            let w = &mut ui.visuals_mut().widgets;
-                            w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-                            w.hovered.weak_bg_fill = hover();
-                            w.active.weak_bg_fill = tokens().pressed;
-                            ui.add(btn)
-                        })
-                        .inner
-                    };
-
                     let coll_label = format!("Collections ({})", self.state.folders.len());
                     let coll_selected = v == SidebarView::Collections;
                     let coll_btn = egui::Button::new(
@@ -175,7 +163,7 @@ impl ApiClient {
                     .stroke(egui::Stroke::NONE)
                     .min_size(tab_size);
                     let coll_resp =
-                        add_tab(ui, coll_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        add_ghost_button(ui, coll_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
                     if coll_selected {
                         let y = coll_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
@@ -200,7 +188,7 @@ impl ApiClient {
                     .stroke(egui::Stroke::NONE)
                     .min_size(tab_size);
                     let hist_resp =
-                        add_tab(ui, hist_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        add_ghost_button(ui, hist_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
                     if hist_selected {
                         let y = hist_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
