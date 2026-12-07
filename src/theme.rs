@@ -1,44 +1,206 @@
 use crate::model::{HttpMethod, Theme};
 use eframe::egui;
 
-// ====== Dark palette — "Editor Dark" ======
-// Neutral warm-charcoal surfaces (no pure blacks, no blue tint) with a
-// coral-red accent reserved for interactive elements — selected tab
-// underline, "New Collection" button, Send button, focus ring, etc.
-// Layers follow the modern "elevated = brighter" convention: bg is the
-// darkest canvas, `panel_dark` is brighter (cards / response body lift
-// off the canvas), `elevated` is brightest (inputs stand out).
-pub const C_BG: egui::Color32 = egui::Color32::from_rgb(18, 19, 22); // #121316 app canvas (dark mode)
-pub const C_PANEL_DARK: egui::Color32 = egui::Color32::from_rgb(27, 29, 34); // #1B1D22 elevated card / sidebar
-pub const C_ELEVATED: egui::Color32 = egui::Color32::from_rgb(39, 43, 50); // #272B32 inputs / hover
-pub const C_BORDER: egui::Color32 = egui::Color32::from_rgb(64, 70, 82); // #404652 subtle divider
-pub const C_PURPLE: egui::Color32 = egui::Color32::from_rgb(186, 120, 80); // #BA7850 burnt sienna — PATCH
-pub const C_GREEN: egui::Color32 = egui::Color32::from_rgb(134, 172, 113); // #86AC71 patina green — GET
-pub const C_ORANGE: egui::Color32 = egui::Color32::from_rgb(245, 158, 11); // #F59E0B amber — POST
-pub const C_PINK: egui::Color32 = egui::Color32::from_rgb(183, 65, 14); // #B7410E deep rust — PUT
-pub const C_RED: egui::Color32 = egui::Color32::from_rgb(220, 38, 38); // #DC2626 crimson — DELETE / errors
-pub const C_MUTED: egui::Color32 = egui::Color32::from_rgb(164, 172, 185); // #A4ACB9 neutral muted text
-pub const C_TEXT: egui::Color32 = egui::Color32::from_rgb(244, 247, 251); // #F4F7FB near-white, non-vibrating
+// Dark-theme status colours, kept for call sites outside the token set.
+pub const C_GREEN: egui::Color32 = egui::Color32::from_rgb(134, 172, 113); // #86AC71
+pub const C_ORANGE: egui::Color32 = egui::Color32::from_rgb(245, 158, 11); // #F59E0B
+pub const C_RED: egui::Color32 = egui::Color32::from_rgb(220, 38, 38); // #DC2626
 
-// Theme-aware accent — a warm rust-red in both modes, softened from
-// the original saturated `#CE422B` that was "bleeding" on dark. Dark
-// value leans slightly warmer / more orange to keep the "rusty" feel
-// (the first coral-red #EF5350 swing overshot into pink territory).
-// Light value is deeper red for WCAG AA against white button text.
-const C_ACCENT_DARK: egui::Color32 = egui::Color32::from_rgb(226, 92, 62); // #E25C3E warm rust — dark-mode accent
-const C_ACCENT_LIGHT: egui::Color32 = egui::Color32::from_rgb(196, 60, 40); // #C43C28 deep rust — light-mode accent
-/// Postman accent — sampled directly from the current Postman web UI
-/// Send button (`#3A82E6`). The app moved away from the classic brand
-/// orange to this blue for primary actions; matched here so the
-/// Postman theme mirrors the live product.
-const C_ACCENT_POSTMAN: egui::Color32 = egui::Color32::from_rgb(58, 130, 230); // #3A82E6
+/// One theme's colours, effects and type scale; read through `tokens()`.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+#[derive(Clone, Copy)]
+pub struct Tokens {
+    pub canvas: egui::Color32,
+    pub panel: egui::Color32,
+    pub sunken: egui::Color32,
+    pub input: egui::Color32,
+    pub hover: egui::Color32,
+    pub selected: egui::Color32,
+    pub pressed: egui::Color32,
+    pub divider: egui::Color32,
+    pub text: egui::Color32,
+    pub muted: egui::Color32,
+    pub placeholder: egui::Color32,
+    pub on_accent: egui::Color32,
+    pub accent: egui::Color32,
+    pub accent_text: egui::Color32,
+    pub accent_fill: egui::Color32,
+    pub accent_fill_hover: egui::Color32,
+    pub success: egui::Color32,
+    pub warning: egui::Color32,
+    pub danger: egui::Color32,
+    pub danger_fill: egui::Color32,
+    pub danger_fill_hover: egui::Color32,
+    pub m_get: egui::Color32,
+    pub m_post: egui::Color32,
+    pub m_put: egui::Color32,
+    pub m_delete: egui::Color32,
+    pub m_patch: egui::Color32,
+    pub backdrop: egui::Color32,
+    pub shadow: egui::Shadow,
+    pub fs_caption: f32,
+    pub fs_body: f32,
+    pub fs_section: f32,
+    pub fs_title: f32,
+    pub fs_heading: f32,
+    pub fs_mono: f32,
+}
 
-pub fn accent() -> egui::Color32 {
-    match current_theme() {
-        Theme::Dark => C_ACCENT_DARK,
-        Theme::Light => C_ACCENT_LIGHT,
-        Theme::Postman => C_ACCENT_POSTMAN,
+const fn rgb(hex: u32) -> egui::Color32 {
+    egui::Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+const fn shadow(alpha: u8) -> egui::Shadow {
+    egui::Shadow {
+        offset: [0, 6],
+        blur: 20,
+        spread: 0,
+        color: egui::Color32::from_black_alpha(alpha),
     }
+}
+
+/// "Editor Dark": neutral charcoal, no blue cast.
+const DARK_TOKENS: Tokens = Tokens {
+    canvas: rgb(0x121316),
+    panel: rgb(0x1B1D22),
+    sunken: rgb(0x17191D),
+    input: rgb(0x272B32),
+    hover: rgb(0x222429),
+    selected: rgb(0x2E323A),
+    pressed: rgb(0x373B44),
+    divider: rgb(0x404652),
+    text: rgb(0xF4F7FB),
+    muted: rgb(0xA4ACB9),
+    placeholder: rgb(0x959AA4),
+    on_accent: rgb(0xFFFFFF),
+    accent: rgb(0xE25C3E),
+    accent_text: rgb(0xE25C3E),
+    accent_fill: rgb(0xC2482C),
+    accent_fill_hover: rgb(0xB0412A),
+    success: rgb(0x86AC71),
+    warning: rgb(0xF59E0B),
+    danger: rgb(0xF87C7C),
+    danger_fill: rgb(0xC42B2B),
+    danger_fill_hover: rgb(0xAE2424),
+    m_get: rgb(0x86AC71),
+    m_post: rgb(0xF59E0B),
+    m_put: rgb(0xE8804A),
+    m_delete: rgb(0xF87C7C),
+    m_patch: rgb(0xCC8A60),
+    backdrop: egui::Color32::from_black_alpha(160),
+    shadow: shadow(96),
+    fs_caption: 11.0,
+    fs_body: 13.0,
+    fs_section: 11.5,
+    fs_title: 16.0,
+    fs_heading: 18.0,
+    fs_mono: 12.5,
+};
+
+/// "Paper Light": white panels on a cool grey canvas.
+const LIGHT_TOKENS: Tokens = Tokens {
+    canvas: rgb(0xF1F3F6),
+    panel: rgb(0xFFFFFF),
+    sunken: rgb(0xF3F5F8),
+    input: rgb(0xEEF1F5),
+    hover: rgb(0xF3F5F8),
+    selected: rgb(0xE6EAF0),
+    pressed: rgb(0xDDE2E9),
+    divider: rgb(0xDADFE6),
+    text: rgb(0x1F2937),
+    muted: rgb(0x5C6472),
+    placeholder: rgb(0x646B78),
+    on_accent: rgb(0xFFFFFF),
+    accent: rgb(0xC43C28),
+    accent_text: rgb(0xC43C28),
+    accent_fill: rgb(0xC43C28),
+    accent_fill_hover: rgb(0xAD3422),
+    success: rgb(0x2F6E3D),
+    warning: rgb(0x955708),
+    danger: rgb(0xA81F1F),
+    danger_fill: rgb(0xA81F1F),
+    danger_fill_hover: rgb(0x8F1A1A),
+    m_get: rgb(0x2F6E3D),
+    m_post: rgb(0x955708),
+    m_put: rgb(0x933712),
+    m_delete: rgb(0xA81F1F),
+    m_patch: rgb(0x825228),
+    backdrop: egui::Color32::from_black_alpha(90),
+    shadow: shadow(32),
+    fs_caption: 11.0,
+    fs_body: 13.0,
+    fs_section: 11.5,
+    fs_title: 16.0,
+    fs_heading: 18.0,
+    fs_mono: 12.5,
+};
+
+/// Postman: the canvas is brighter than the panel, and the accent is the product's blue.
+const POSTMAN_TOKENS: Tokens = Tokens {
+    canvas: rgb(0xFFFFFF),
+    panel: rgb(0xF9F9F9),
+    sunken: rgb(0xF0F0F1),
+    input: rgb(0xF0F0F1),
+    hover: rgb(0xF1F1F1),
+    selected: rgb(0xE8E8E9),
+    pressed: rgb(0xE0E0E1),
+    divider: rgb(0xE6E6E6),
+    text: rgb(0x131313),
+    muted: rgb(0x636363),
+    placeholder: rgb(0x696969),
+    on_accent: rgb(0xFFFFFF),
+    accent: rgb(0x3A82E6),
+    accent_text: rgb(0x2F6FCC),
+    accent_fill: rgb(0x2F6FCC),
+    accent_fill_hover: rgb(0x285FB0),
+    success: rgb(0x2F6E3D),
+    warning: rgb(0x955708),
+    danger: rgb(0xA81F1F),
+    danger_fill: rgb(0xA81F1F),
+    danger_fill_hover: rgb(0x8F1A1A),
+    m_get: rgb(0x2F6E3D),
+    m_post: rgb(0x955708),
+    m_put: rgb(0x933712),
+    m_delete: rgb(0xA81F1F),
+    m_patch: rgb(0x825228),
+    backdrop: egui::Color32::from_black_alpha(90),
+    shadow: shadow(32),
+    fs_caption: 10.5,
+    fs_body: 12.5,
+    fs_section: 11.0,
+    fs_title: 15.0,
+    fs_heading: 17.0,
+    fs_mono: 12.0,
+};
+
+/// Legacy constant kept as a compile-time fallback for call sites
+/// that can't call a function (e.g. SVG embeds, `const` contexts).
+/// Prefer `accent()` everywhere the theme can be read at render time.
+#[allow(dead_code)]
+pub const C_ACCENT: egui::Color32 = DARK_TOKENS.accent;
+
+/// Branches three ways on purpose: Postman's surfaces are lighter than Light's.
+pub fn tokens_for(theme: Theme) -> &'static Tokens {
+    match theme {
+        Theme::Dark => &DARK_TOKENS,
+        Theme::Light => &LIGHT_TOKENS,
+        Theme::Postman => &POSTMAN_TOKENS,
+    }
+}
+
+pub fn tokens() -> &'static Tokens {
+    tokens_for(current_theme())
+}
+
+/// Focus ring, caret, selection bar, tab underline.
+pub fn accent() -> egui::Color32 {
+    tokens().accent
+}
+
+/// The accent when it is used as text on a panel or the canvas.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn accent_text() -> egui::Color32 {
+    tokens().accent_text
 }
 
 /// Premultiplies in linear space, as egui 0.29's `from_rgba_unmultiplied` did; the
@@ -62,22 +224,9 @@ pub fn with_alpha(color: egui::Color32, alpha: u8) -> egui::Color32 {
     }
 }
 
-/// Legacy constant kept as a compile-time fallback for call sites
-/// that can't call a function (e.g. SVG embeds, `const` contexts).
-/// Prefer `accent()` everywhere the theme can be read at render time.
-#[allow(dead_code)]
-pub const C_ACCENT: egui::Color32 = C_ACCENT_DARK;
-
-/// Theme-aware placeholder color. Earlier `#50545F` was too dark on
-/// the dark bg (dropped below WCAG AA ~2.5:1) and egui's default
-/// `weak_text_color` landed too pale on light bg. These values hit
-/// ~4.5:1 in both modes — visibly a placeholder but readable.
+/// Placeholder text colour, at least 4.5:1 on the input fill.
 pub fn hint_color() -> egui::Color32 {
-    if is_light() {
-        egui::Color32::from_rgb(140, 148, 158) // #8C949E — medium grey on paper
-    } else {
-        egui::Color32::from_rgb(138, 142, 152) // #8A8E98 — lifted grey on dark
-    }
+    tokens().placeholder
 }
 
 /// Styled placeholder text for TextEdit hint_text — dim but legible
@@ -86,139 +235,65 @@ pub fn hint(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(hint_color())
 }
 
-/// Light-mode versions of the method colors, picked for ~4.5:1+
-/// contrast against the light palette bg (#F6F7F9). The dark-mode
-/// originals are ~2–3:1 on a light surface and unreadable; these
-/// darker variants stay chromatically similar (green stays green,
-/// amber stays amber, etc.) but readable. Matches the pattern
-/// Postman uses in its light theme.
-const C_GREEN_LIGHT: egui::Color32 = egui::Color32::from_rgb(47, 110, 61); //  #2F6E3D
-const C_ORANGE_LIGHT: egui::Color32 = egui::Color32::from_rgb(166, 98, 12); //  #A6620C
-const C_PINK_LIGHT: egui::Color32 = egui::Color32::from_rgb(147, 55, 18); //  #933712
-const C_RED_LIGHT: egui::Color32 = egui::Color32::from_rgb(168, 31, 31); //  #A81F1F
-const C_PURPLE_LIGHT: egui::Color32 = egui::Color32::from_rgb(130, 82, 40); //  #825228
-
 /// Selected-surface fill — one step above hover so resting < hover <
-/// selected holds on all three themes (the old hardcodes inverted it on
-/// dark and vanished on Postman).
+/// selected holds on all three themes.
 pub fn selection_fill() -> egui::Color32 {
-    match current_theme() {
-        Theme::Dark => egui::Color32::from_rgb(45, 50, 58),
-        Theme::Light => egui::Color32::from_rgb(233, 237, 243),
-        Theme::Postman => egui::Color32::from_rgb(237, 237, 238),
-    }
+    tokens().selected
 }
 
-/// Sunken input surface (search field, active tab wells): below the panel
-/// on dark, visibly grey on both light themes — Postman needs its own step
-/// because its panels are lighter than Light's.
+/// List-row and ghost-button hover fill.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn hover() -> egui::Color32 {
+    tokens().hover
+}
+
+/// Sunken surface (search field, code and response wells).
 pub fn sunken() -> egui::Color32 {
-    match current_theme() {
-        Theme::Dark => egui::Color32::from_rgb(22, 25, 31),
-        Theme::Light => egui::Color32::from_rgb(243, 245, 248),
-        Theme::Postman => egui::Color32::from_rgb(240, 240, 241),
-    }
+    tokens().sunken
 }
 
 /// Destructive-action red readable on the active theme's surfaces.
 pub fn danger_red() -> egui::Color32 {
-    if matches!(current_theme(), Theme::Dark) {
-        C_RED
-    } else {
-        C_RED_LIGHT
-    }
+    tokens().danger
 }
 
 /// Success green readable on the active theme (pass badges, valid states).
 pub fn success_green() -> egui::Color32 {
-    if matches!(current_theme(), Theme::Dark) {
-        C_GREEN
-    } else {
-        C_GREEN_LIGHT
-    }
+    tokens().success
+}
+
+/// Warning amber readable on panels and selected rows.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn warning() -> egui::Color32 {
+    tokens().warning
 }
 
 pub fn method_color(m: &HttpMethod) -> egui::Color32 {
-    // Both Light and Postman render on pale surfaces and need the
-    // darker, WCAG-readable variants; only the Dark theme keeps the
-    // brighter/saturated originals.
-    let dark_mode = matches!(current_theme(), Theme::Dark);
+    let t = tokens();
     match m {
-        HttpMethod::GET => {
-            if dark_mode {
-                C_GREEN
-            } else {
-                C_GREEN_LIGHT
-            }
-        }
-        HttpMethod::POST => {
-            if dark_mode {
-                C_ORANGE
-            } else {
-                C_ORANGE_LIGHT
-            }
-        }
-        HttpMethod::PUT => {
-            if dark_mode {
-                C_PINK
-            } else {
-                C_PINK_LIGHT
-            }
-        }
-        HttpMethod::DELETE => {
-            if dark_mode {
-                C_RED
-            } else {
-                C_RED_LIGHT
-            }
-        }
-        HttpMethod::PATCH => {
-            if dark_mode {
-                C_PURPLE
-            } else {
-                C_PURPLE_LIGHT
-            }
-        }
-        HttpMethod::QUERY => {
-            if dark_mode {
-                C_ORANGE
-            } else {
-                C_ORANGE_LIGHT
-            }
-        }
-        _ => muted(), // theme-aware neutral for HEAD / OPTIONS
+        HttpMethod::GET => t.m_get,
+        HttpMethod::POST | HttpMethod::QUERY => t.m_post,
+        HttpMethod::PUT => t.m_put,
+        HttpMethod::DELETE => t.m_delete,
+        HttpMethod::PATCH => t.m_patch,
+        _ => t.muted, // HEAD / OPTIONS
     }
 }
 
 pub fn status_color(status: &str) -> egui::Color32 {
-    let dark_mode = matches!(current_theme(), Theme::Dark);
+    let t = tokens();
     if status.starts_with('2') {
-        if dark_mode {
-            C_GREEN
-        } else {
-            C_GREEN_LIGHT
-        }
+        t.success
     } else if status.starts_with('3') {
-        if dark_mode {
-            C_ORANGE
-        } else {
-            C_ORANGE_LIGHT
-        }
+        t.warning
     } else if status.starts_with('4') || status.starts_with('5') {
-        if dark_mode {
-            C_RED
-        } else {
-            C_RED_LIGHT
-        }
+        t.danger
     } else {
-        muted()
+        t.muted
     }
 }
 
-/// Color palette for the egui chrome (panel fills, text, borders, widget
-/// backgrounds). Saturated accents (method colors, status pills,
-/// `C_ACCENT`) are not in the palette — they stay constant across
-/// themes because they're already tuned to read on either background.
+/// The older surface names, mapped onto the tokens for call sites that take a `Theme`.
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub bg: egui::Color32,
@@ -226,85 +301,27 @@ pub struct Palette {
     pub elevated: egui::Color32,
     pub border: egui::Color32,
     pub text: egui::Color32,
-    /// Reserved for call sites that want a theme-aware muted color.
-    /// `C_MUTED` is still used directly across the codebase (it reads
-    /// fine on both backgrounds); this field exists so future refactors
-    /// can thread a lighter muted through light mode without changing
-    /// the palette shape.
     #[allow(dead_code)]
     pub muted: egui::Color32,
 }
 
-/// Dark palette — the project's original / default. Keeps the
-/// pre-light-theme values so existing screenshots stay accurate.
-pub const DARK_PALETTE: Palette = Palette {
-    bg: C_BG,
-    panel_dark: C_PANEL_DARK,
-    elevated: C_ELEVATED,
-    border: C_BORDER,
-    text: C_TEXT,
-    muted: C_MUTED,
-};
-
-/// Light palette — "Paper Light", tuned for visible hierarchy. The
-/// previous try had the canvas near-white (`#F4F5F7`) with both
-/// panels and inputs also pure white — cards bled into the
-/// background, inputs looked like white pills floating on white.
-///
-/// Fixes:
-///   - Canvas deepened to `#F0F2F5` — clearly cooler-gray, so the
-///     pure-white sidebar / response panels pop as defined cards.
-///   - Inputs use the "Filled" approach (`#F3F4F6`) — light gray
-///     boxes on the white card, with a subtle border for structure.
-///   - Secondary text darkened to `#6B7280` (medium slate) so
-///     placeholders and labels no longer feel washed out.
-pub const LIGHT_PALETTE: Palette = Palette {
-    // #F1F3F6 — cool gray canvas keeps white panels defined without
-    // making the app feel heavy or low contrast.
-    bg: egui::Color32::from_rgb(241, 243, 246),
-    panel_dark: egui::Color32::from_rgb(255, 255, 255),
-    elevated: egui::Color32::from_rgb(246, 248, 251),
-    border: egui::Color32::from_rgb(218, 223, 230),
-    text: egui::Color32::from_rgb(31, 41, 55),
-    muted: egui::Color32::from_rgb(107, 114, 128),
-};
-
-/// Postman palette — pure-white "main view" (central canvas for the
-/// request editor and response body) lifted above a warm light-gray
-/// sidebar (`#EDEDEE`). The sidebar is painted with `panel_dark`, so
-/// here we intentionally invert the usual "panel_dark is brighter
-/// than bg" convention: bg is the brightest layer (main content card)
-/// and panel_dark is a shade darker (navbar / tool rails) to match
-/// the Postman app's chrome-vs-content hierarchy.
-pub const POSTMAN_PALETTE: Palette = Palette {
-    bg: egui::Color32::from_rgb(255, 255, 255), // #FFFFFF main canvas
-    panel_dark: egui::Color32::from_rgb(249, 249, 249), // #F9F9F9 sidebar / chrome
-    elevated: egui::Color32::from_rgb(244, 244, 244), // #F4F4F4 hover / faint bg
-    border: egui::Color32::from_rgb(230, 230, 230), // #E6E6E6 divider
-    text: egui::Color32::from_rgb(19, 19, 19),  // #131313 near-black
-    muted: egui::Color32::from_rgb(107, 107, 107), // #6B6B6B neutral gray
-};
-
 pub fn palette_for(theme: Theme) -> Palette {
-    match theme {
-        Theme::Dark => DARK_PALETTE,
-        Theme::Light => LIGHT_PALETTE,
-        Theme::Postman => POSTMAN_PALETTE,
+    let t = tokens_for(theme);
+    Palette {
+        bg: t.canvas,
+        panel_dark: t.panel,
+        elevated: t.input,
+        border: t.divider,
+        text: t.text,
+        muted: t.muted,
     }
 }
 
 /// Active theme tracker — updated on every `apply_style` call,
-/// read by `active_palette()` so widgets can pull theme-aware
+/// read by `tokens()` so widgets can pull theme-aware
 /// colors without threading a `Theme` arg through every function.
 /// `0` = `Theme::Dark`, `1` = `Theme::Light`, `2` = `Theme::Postman`
 /// (default 0).
-///
-/// Why an atomic instead of passing `&Palette` everywhere: hundreds
-/// of widget call sites use `C_TEXT`/`C_MUTED`/`C_ELEVATED`
-/// directly. Threading theme through every render function would
-/// touch every file in `src/ui/`. A global read is O(1) atomic load,
-/// trivially correct, and keeps the call-site diff to one-token
-/// renames (`C_TEXT` → `text()`).
 static ACTIVE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 fn set_active_theme(theme: Theme) {
@@ -316,9 +333,7 @@ fn set_active_theme(theme: Theme) {
     ACTIVE_THEME.store(val, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Current active theme. Scoped to the crate because most callers want
-/// a palette or a boolean test, not the enum — but we use it locally in
-/// `accent()` / `method_color()` to branch on `Postman` specifically.
+/// Current active theme, for code that must branch on all three themes.
 pub(crate) fn current_theme() -> Theme {
     match ACTIVE_THEME.load(std::sync::atomic::Ordering::Relaxed) {
         1 => Theme::Light,
@@ -327,59 +342,169 @@ pub(crate) fn current_theme() -> Theme {
     }
 }
 
-pub fn active_palette() -> Palette {
-    palette_for(current_theme())
-}
-
 /// `true` when a light-based theme (Light or Postman) is active.
 /// Syntax-highlight call sites use this to branch palettes (Monokai on
-/// dark, GitHub-ish on light/Postman); widget code uses it to pick the
-/// "paper" render path over the "dark canvas" one. The Postman theme
-/// intentionally rides this same paper path — e.g. `hint_color()`
-/// gives the Postman canvas the same paper-grey placeholder treatment
-/// as the Light theme, since both are near-white surfaces.
+/// dark, GitHub-ish on light/Postman). Chrome colours branch three ways
+/// through `tokens()` instead.
 pub fn is_light() -> bool {
     !matches!(current_theme(), Theme::Dark)
 }
 
-/// Theme-aware "text" color — the replacement for `C_TEXT` at call
-/// sites that should flip between themes.
 pub fn text() -> egui::Color32 {
-    active_palette().text
+    tokens().text
 }
 
-/// Theme-aware "muted" color — the replacement for `C_MUTED` at
-/// call sites that should flip between themes.
 pub fn muted() -> egui::Color32 {
-    active_palette().muted
+    tokens().muted
 }
 
-/// Theme-aware panel / surface color. Replaces `C_BG` at sites
-/// that paint their own surface. Currently only used at a small
-/// number of sites (main panel floor, central panel); the `#[allow]`
-/// lets us keep the palette API shaped even when callers haven't
-/// migrated yet.
+/// Central panel floor.
 #[allow(dead_code)]
 pub fn bg() -> egui::Color32 {
-    active_palette().bg
+    tokens().canvas
 }
 
-/// Theme-aware elevated-surface color (inputs, chips, hover rects).
-/// Replaces `C_ELEVATED` where the darker elevated surface should
-/// flip to a lighter one in light mode.
+/// Input and secondary-button fill.
 pub fn elevated() -> egui::Color32 {
-    active_palette().elevated
+    tokens().input
 }
 
-/// Theme-aware border color. Replaces `C_BORDER`.
+/// Divider and hairline colour.
 pub fn border() -> egui::Color32 {
-    active_palette().border
+    tokens().divider
 }
 
-/// Theme-aware sunken-surface color (code editor, response body
-/// frame). Replaces `C_PANEL_DARK`.
+/// Sidebar, modal and popup surface.
 pub fn panel_dark() -> egui::Color32 {
-    active_palette().panel_dark
+    tokens().panel
+}
+
+/// Inter at weight 500 (buttons).
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn font_medium(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("medium".into()))
+}
+
+/// Inter at weight 600 (titles, section headers, method tags).
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn font_semibold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("semibold".into()))
+}
+
+/// A button whose fill and label follow the theme in every state; add it with `ui.add`.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub struct ThemedButton<'a> {
+    button: egui::Button<'a>,
+    rest: egui::Color32,
+    hover: egui::Color32,
+    pressed: egui::Color32,
+    label: egui::Color32,
+}
+
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+impl ThemedButton<'_> {
+    pub fn min_size(mut self, min_size: egui::Vec2) -> Self {
+        self.button = self.button.min_size(min_size);
+        self
+    }
+}
+
+impl egui::Widget for ThemedButton<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        ui.scope(|ui| {
+            let v = ui.visuals_mut();
+            v.override_text_color = Some(self.label);
+            v.widgets.inactive.weak_bg_fill = self.rest;
+            v.widgets.hovered.weak_bg_fill = self.hover;
+            v.widgets.active.weak_bg_fill = self.pressed;
+            ui.add(self.button)
+        })
+        .inner
+    }
+}
+
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+fn themed_button(
+    label: &str,
+    rest: egui::Color32,
+    hover: egui::Color32,
+    pressed: egui::Color32,
+    text: egui::Color32,
+) -> ThemedButton<'static> {
+    let label = egui::RichText::new(label).font(font_medium(tokens().fs_body));
+    ThemedButton {
+        button: egui::Button::new(label),
+        rest,
+        hover,
+        pressed,
+        label: text,
+    }
+}
+
+/// The one main action of a view: accent fill, white label.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn primary_button(label: &str) -> ThemedButton<'static> {
+    let t = tokens();
+    themed_button(
+        label,
+        t.accent_fill,
+        t.accent_fill_hover,
+        t.accent_fill_hover,
+        t.on_accent,
+    )
+}
+
+/// A button that must read as a button at rest: input fill, text label.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn secondary_button(label: &str) -> ThemedButton<'static> {
+    let t = tokens();
+    themed_button(label, t.input, t.selected, t.pressed, t.text)
+}
+
+/// A destructive action: danger fill, white label.
+#[allow(dead_code)] // read by the modal and sidebar restyle packages
+pub fn danger_button(label: &str) -> ThemedButton<'static> {
+    let t = tokens();
+    themed_button(
+        label,
+        t.danger_fill,
+        t.danger_fill_hover,
+        t.danger_fill_hover,
+        t.on_accent,
+    )
+}
+
+/// Inter variable at 400/500/600, each family falling back to phosphor icons, then egui's fonts.
+fn install_fonts(ctx: &egui::Context) {
+    use egui::FontFamily;
+    let mut fonts = egui::FontDefinitions::default();
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    let fallback: Vec<String> = fonts.families[&FontFamily::Proportional]
+        .iter()
+        .filter(|name| *name != "phosphor")
+        .cloned()
+        .collect();
+    // PUA codepoints are stripped from the bundled TTF so Inter can't shadow phosphor's icons.
+    let inter: &'static [u8] = include_bytes!("../assets/InterVariable.ttf");
+    for (name, family, weight) in [
+        ("Inter", FontFamily::Proportional, 400.0),
+        ("Inter Medium", FontFamily::Name("medium".into()), 500.0),
+        ("Inter SemiBold", FontFamily::Name("semibold".into()), 600.0),
+    ] {
+        let tweak = egui::FontTweak {
+            coords: egui::epaint::text::VariationCoords::new([(b"wght", weight)]),
+            ..Default::default()
+        };
+        fonts.font_data.insert(
+            name.to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(inter).tweak(tweak)),
+        );
+        // Phosphor sits right after Inter: egui's default sans draws U+E1FE as an "M".
+        let mut list = vec![name.to_owned(), "phosphor".to_owned()];
+        list.extend(fallback.iter().cloned());
+        fonts.families.insert(family, list);
+    }
+    ctx.set_fonts(fonts);
 }
 
 pub fn apply_style(ctx: &egui::Context, theme: Theme) {
@@ -522,40 +647,47 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
 
     ctx.set_global_style(style);
 
-    // Phosphor icon font — register once so icon glyphs resolve
-    // inside any Proportional text (labels, buttons, RichText).
-    let mut fonts = egui::FontDefinitions::default();
-    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    install_fonts(ctx);
+}
 
-    // Inter — the UI font for ALL themes (Dark, Light, Postman); egui's
-    // stock sans read visibly dated next to it. We ship the `Light`
-    // (300) weight rather than `Regular` (400) because egui renders via
-    // ab_glyph with grayscale antialiasing only — no hinting, no
-    // subpixel rendering — which makes every TTF look ~1 weight-step
-    // heavier than it does in a browser. Light-in-egui ≈ Regular-in-
-    // browser, which is the weight Postman web actually shows.
-    // PUA codepoints have been stripped from the bundled TTF so Inter
-    // doesn't shadow phosphor's icon glyphs at U+E000–U+F8FF.
-    fonts.font_data.insert(
-        "Inter".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
-            "../assets/Inter-Light.ttf"
-        ))),
-    );
-    let prop = fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default();
-    prop.insert(0, "Inter".to_owned());
-    // egui_phosphor installs itself at index 1 of Proportional. With
-    // Inter now at index 0, phosphor gets pushed to index 2 — behind
-    // egui's default sans, which has a glyph at `U+E1FE` (phosphor's
-    // DOTS_THREE codepoint) that renders as a capital "M". Move
-    // phosphor back up to index 1 so its PUA icons win before the
-    // default sans ever gets a shot.
-    if let Some(pos) = prop.iter().position(|s| s == "phosphor") {
-        let phosphor = prop.remove(pos);
-        prop.insert(1, phosphor);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weights_and_buttons_render_on_every_theme() {
+        let ctx = egui::Context::default();
+        for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
+            apply_style(&ctx, theme);
+            for _ in 0..2 {
+                ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let width = |font: egui::FontId| {
+                        let galley = ui.painter().layout_no_wrap(
+                            "Rusty Requester".to_owned(),
+                            font,
+                            egui::Color32::WHITE,
+                        );
+                        galley.size().x
+                    };
+                    let regular = width(egui::FontId::proportional(13.0));
+                    assert!(regular < width(font_medium(13.0)));
+                    assert!(width(font_medium(13.0)) < width(font_semibold(13.0)));
+                    ui.add(primary_button("Save"));
+                    ui.add(secondary_button("Cancel").min_size(egui::vec2(72.0, 28.0)));
+                    ui.add_enabled(false, danger_button("Delete"));
+                })
+                .textures_delta
+                .clear();
+            }
+        }
     }
-    ctx.set_fonts(fonts);
+
+    #[test]
+    fn selected_row_differs_from_hover_on_every_theme() {
+        for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
+            let t = tokens_for(theme);
+            assert_ne!(t.selected, t.hover);
+            assert_ne!(t.selected, t.panel);
+        }
+    }
 }
