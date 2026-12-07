@@ -375,8 +375,10 @@ impl ApiClient {
                                                     selected,
                                                     &row.request,
                                                 );
-                                                // Method cell is a text tag; the other cells still select the row.
-                                                method_tag(ui, &row.method);
+                                                choose |= method_tag(ui, &row.method)
+                                                    .interact(egui::Sense::click())
+                                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                    .clicked();
                                                 choose |=
                                                     runner_result_cell(ui, selected, &row.status);
                                                 choose |= runner_result_cell(
