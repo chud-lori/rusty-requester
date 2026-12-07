@@ -293,27 +293,15 @@ pub fn status_color(status: &str) -> egui::Color32 {
     }
 }
 
-/// The older surface names, mapped onto the tokens for call sites that take a `Theme`.
+/// The canvas colour for call sites that hold a `Theme` rather than the active one.
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub bg: egui::Color32,
-    pub panel_dark: egui::Color32,
-    pub elevated: egui::Color32,
-    pub border: egui::Color32,
-    pub text: egui::Color32,
-    #[allow(dead_code)]
-    pub muted: egui::Color32,
 }
 
 pub fn palette_for(theme: Theme) -> Palette {
-    let t = tokens_for(theme);
     Palette {
-        bg: t.canvas,
-        panel_dark: t.panel,
-        elevated: t.input,
-        border: t.divider,
-        text: t.text,
-        muted: t.muted,
+        bg: tokens_for(theme).canvas,
     }
 }
 
@@ -380,13 +368,11 @@ pub fn panel_dark() -> egui::Color32 {
 }
 
 /// Inter at weight 500 (buttons).
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn font_medium(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("medium".into()))
 }
 
 /// Inter at weight 600 (titles, section headers, method tags).
-#[allow(dead_code)] // read by the modal and sidebar restyle packages
 pub fn font_semibold(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("semibold".into()))
 }
@@ -508,146 +494,119 @@ fn install_fonts(ctx: &egui::Context) {
 }
 
 pub fn apply_style(ctx: &egui::Context, theme: Theme) {
-    use egui::{FontFamily, FontId, TextStyle};
+    use egui::{CornerRadius, FontFamily, FontId, Stroke, TextStyle};
     // Record the active theme so widget code can pull theme-aware
-    // colors via `active_palette()` without threading `Theme` args.
+    // colors via `tokens()` without threading `Theme` args.
     set_active_theme(theme);
-    let p = palette_for(theme);
-    let a = accent();
+    let t = tokens_for(theme);
+    let dark = matches!(theme, Theme::Dark);
     let mut style = (*ctx.global_style()).clone();
-    style.visuals.window_fill = p.bg;
-    style.visuals.panel_fill = p.bg;
-    // Every background-colour field egui exposes, coerced into our palette.
-    // Leaving any of these on their dark-default can surface as pure-black
-    // strips behind scroll bars, code editors, or grid zebra stripes.
-    style.visuals.extreme_bg_color = p.panel_dark;
-    style.visuals.faint_bg_color = p.elevated;
-    style.visuals.code.bg_color = p.panel_dark;
-    style.visuals.override_text_color = Some(p.text);
-    style.visuals.selection.bg_fill =
-        with_alpha(a, if matches!(theme, Theme::Dark) { 92 } else { 46 });
-    style.visuals.selection.stroke = egui::Stroke::new(1.0_f32, a);
-    // egui's default caret is a dark-mode light blue, invisible on light fields.
-    style.visuals.text_cursor.stroke = egui::Stroke::new(2.0_f32, a);
-    style.visuals.hyperlink_color = a;
-    style.visuals.widgets.noninteractive.bg_fill = p.bg;
-    style.visuals.widgets.noninteractive.weak_bg_fill = p.bg;
-    // `noninteractive.bg_stroke` doubles as the panel divider — keep it,
-    // it's load-bearing for panel separation.
-    style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, p.border);
-    style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, p.text);
-    style.visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(5);
-    style.visuals.widgets.inactive.bg_fill = p.elevated;
-    style.visuals.widgets.inactive.weak_bg_fill = p.elevated;
-    // Flat surfaces — no border on resting widgets. Depth comes from the
-    // background-color steps (bg → panel_dark → elevated), not strokes;
-    // the border-on-everything look is what read as dated.
-    style.visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
-    style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
-    style.visuals.widgets.hovered.bg_fill = if matches!(theme, Theme::Dark) {
-        egui::Color32::from_rgb(48, 54, 63)
-    } else {
-        egui::Color32::from_rgb(236, 240, 245)
-    };
-    style.visuals.widgets.hovered.weak_bg_fill = style.visuals.widgets.hovered.bg_fill;
-    // No hover stroke — a 1px stroke on hover was causing the sidebar
-    // right-edge (SidePanel resize zone) to cascade 1-pixel layout shifts
-    // as the pointer moved, making the whole panel visibly "jitter".
-    style.visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
-    style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
-    style.visuals.widgets.active.bg_fill =
-        with_alpha(a, if matches!(theme, Theme::Dark) { 56 } else { 28 });
-    style.visuals.widgets.active.weak_bg_fill = style.visuals.widgets.active.bg_fill;
-    // Active keeps its accent stroke — the one border that earns its
-    // place, marking the pressed/focused widget.
-    style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, a);
-    style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
-    // `widgets.open.bg_fill` is what egui uses for the title-bar
-    // band on open Windows. Previously set to `p.border` which made
-    // the band darker than the window body — looked like a separate
-    // "header section" in light mode. Keep it aligned with the
-    // window body so the modal reads as a single surface.
-    style.visuals.widgets.open.bg_fill = p.bg;
-    style.visuals.widgets.open.corner_radius = egui::CornerRadius::same(5);
-    // Radii on the Rerun scale — widgets 5px (set above), menus 6px,
-    // windows 8px. The previous 8–12px range read bubbly/dated.
-    style.visuals.menu_corner_radius = egui::CornerRadius::same(6);
-    style.visuals.window_corner_radius = egui::CornerRadius::same(8);
-    // 1px subtle window outline — kept; it defines floating surfaces.
-    style.visuals.window_stroke = egui::Stroke::new(1.0_f32, p.border);
-    // One soft, low drop shadow for windows and popups alike — egui's
-    // defaults are heavier and differ per surface. Same across themes;
-    // ~25% black stays subtle on light surfaces without vanishing on dark.
-    let shadow = egui::epaint::Shadow {
-        offset: [0, 4],
-        blur: 16,
-        spread: 0,
-        color: egui::Color32::from_black_alpha(64),
-    };
-    style.visuals.window_shadow = shadow;
-    style.visuals.popup_shadow = shadow;
-    // Light-based themes (Light, Postman) want dark widgets on a light
-    // panel — flip `dark_mode` so egui's internal defaults pick sensible
-    // colors for things we don't override (scroll thumbs, tooltips, etc).
-    style.visuals.dark_mode = matches!(theme, Theme::Dark);
 
-    // Slightly longer animations — softer fades on hover, panel collapse,
-    // tab switches, etc. egui default is ~0.083s (snappy but abrupt).
+    let v = &mut style.visuals;
+    v.dark_mode = dark;
+    v.panel_fill = t.canvas;
+    v.window_fill = t.panel;
+    // Reaches popups, menus and tooltips; modals draw their own frame.
+    v.window_stroke = Stroke::new(1.0, t.divider);
+    v.window_corner_radius = CornerRadius::same(6);
+    v.menu_corner_radius = CornerRadius::same(6);
+    v.window_shadow = t.shadow;
+    v.popup_shadow = t.shadow;
+    v.extreme_bg_color = t.sunken;
+    v.text_edit_bg_color = Some(t.input);
+    v.faint_bg_color = t.hover;
+    v.code.bg_color = t.sunken;
+    v.override_text_color = Some(t.text);
+    v.weak_text_color = Some(t.muted);
+    v.hyperlink_color = t.accent_text;
+    v.warn_fg_color = t.warning;
+    v.error_fg_color = t.danger;
+    v.selection.bg_fill = with_alpha(t.accent, if dark { 92 } else { 46 });
+    v.selection.stroke = Stroke::new(1.0, t.accent);
+    // egui's default caret is a dark-mode light blue, invisible on light fields.
+    v.text_cursor.stroke = Stroke::new(2.0, t.accent);
+    v.indent_has_left_vline = false;
+    v.resize_corner_size = 0.0;
+
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = t.canvas;
+    w.noninteractive.weak_bg_fill = t.canvas;
+    // Doubles as the panel divider and `separator()` line.
+    w.noninteractive.bg_stroke = Stroke::new(1.0, t.divider);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, t.text);
+    w.inactive.bg_fill = t.input;
+    // Plain buttons rest unfilled; `secondary_button` is the filled one.
+    w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+    w.inactive.bg_stroke = Stroke::NONE;
+    w.hovered.bg_fill = t.selected;
+    w.hovered.weak_bg_fill = t.hover;
+    // No hover stroke: it shifted layout along the sidebar's resize edge.
+    w.hovered.bg_stroke = Stroke::NONE;
+    w.hovered.expansion = 2.0;
+    w.active.bg_fill = t.pressed;
+    w.active.weak_bg_fill = t.pressed;
+    // egui maps keyboard focus to `active`, so this is also the focus ring.
+    w.active.bg_stroke = Stroke::new(1.0, t.accent);
+    w.active.expansion = 2.0;
+    w.open.bg_fill = t.selected;
+    w.open.weak_bg_fill = t.hover;
+    w.open.bg_stroke = Stroke::NONE;
+    w.open.expansion = 2.0;
+    for state in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
+        state.corner_radius = CornerRadius::same(4);
+    }
+
+    let s = &mut style.spacing;
+    s.item_spacing = egui::vec2(8.0, 8.0);
+    s.button_padding = egui::vec2(10.0, 4.0);
+    s.interact_size.y = 24.0;
+    s.window_margin = egui::Margin::same(12);
+    s.menu_margin = egui::Margin::same(6);
+    s.indent = 14.0;
+    // Floats over content (no reserved column), 2px at rest and 6px under the pointer.
+    s.scroll = egui::style::ScrollStyle {
+        bar_width: 6.0,
+        floating_width: 2.0,
+        handle_min_length: 20.0,
+        bar_inner_margin: 2.0,
+        bar_outer_margin: 0.0,
+        ..egui::style::ScrollStyle::floating()
+    };
+
     style.animation_time = 0.18;
 
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
-    style.spacing.window_margin = egui::Margin::same(12);
-    style.spacing.menu_margin = egui::Margin::same(6);
-    // Floating scrollbar — overlays content semi-transparently, so:
-    //   1. It doesn't reserve its own width column (prevents the sidebar
-    //      "auto-resizing" when the pointer enters its scroll area and
-    //      the `VisibleWhenNeeded` scrollbar fades in).
-    //   2. There's no visible darker "track" strip between the panels
-    //      (the track was using `extreme_bg_color`).
-    // Thin floating scrollbar — floats over content so it doesn't
-    // reserve its own width column (otherwise toggling visibility
-    // shifts layout). ~4px bar matches Postman/VS Code aesthetics.
-    style.spacing.scroll.bar_width = 4.0;
-    style.spacing.scroll.floating = true;
-    style.spacing.scroll.handle_min_length = 20.0;
-    style.spacing.scroll.bar_inner_margin = 2.0;
-    style.spacing.scroll.bar_outer_margin = 0.0;
-
-    // Per-theme text sizes. The Postman theme is tuned a step smaller
-    // than Dark/Light to match the reading density of the Postman web
-    // UI (12-13px body, 17px headings). Weight is handled separately
-    // by shipping `Inter-Light.ttf` for the font itself — this block
-    // is purely about point-size, not weight compensation.
-    let (heading, body, mono, button, small) = if matches!(theme, Theme::Postman) {
-        (17.0, 12.5, 12.0, 12.0, 10.5)
-    } else {
-        (20.0, 13.5, 12.5, 13.0, 11.0)
-    };
+    let proportional = |size| FontId::new(size, FontFamily::Proportional);
     style.text_styles = [
-        (
-            TextStyle::Heading,
-            FontId::new(heading, FontFamily::Proportional),
-        ),
-        (TextStyle::Body, FontId::new(body, FontFamily::Proportional)),
+        (TextStyle::Small, proportional(t.fs_caption)),
+        (TextStyle::Body, proportional(t.fs_body)),
+        (TextStyle::Button, font_medium(t.fs_body)),
+        (TextStyle::Heading, font_semibold(t.fs_heading)),
         (
             TextStyle::Monospace,
-            FontId::new(mono, FontFamily::Monospace),
+            FontId::new(t.fs_mono, FontFamily::Monospace),
         ),
         (
-            TextStyle::Button,
-            FontId::new(button, FontFamily::Proportional),
+            TextStyle::Name("section".into()),
+            font_semibold(t.fs_section),
         ),
-        (
-            TextStyle::Small,
-            FontId::new(small, FontFamily::Proportional),
-        ),
+        (TextStyle::Name("title".into()), font_semibold(t.fs_title)),
     ]
     .into();
 
     ctx.set_global_style(style);
 
-    install_fonts(ctx);
+    // apply_style runs every frame; set_fonts compares every font byte, so install once.
+    let fonts_installed = egui::Id::unique("theme_fonts_installed");
+    if !ctx.data(|d| d.get_temp::<bool>(fonts_installed).unwrap_or(false)) {
+        install_fonts(ctx);
+        ctx.data_mut(|d| d.insert_temp(fonts_installed, true));
+    }
 }
 
 #[cfg(test)]
@@ -655,30 +614,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn weights_and_buttons_render_on_every_theme() {
+    fn weights_and_buttons_render() {
+        // Calls install_fonts, not apply_style: the active theme is global and other tests read it.
         let ctx = egui::Context::default();
-        for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
-            apply_style(&ctx, theme);
-            for _ in 0..2 {
-                ctx.run_ui(egui::RawInput::default(), |ui| {
-                    let width = |font: egui::FontId| {
-                        let galley = ui.painter().layout_no_wrap(
-                            "Rusty Requester".to_owned(),
-                            font,
-                            egui::Color32::WHITE,
-                        );
-                        galley.size().x
-                    };
-                    let regular = width(egui::FontId::proportional(13.0));
-                    assert!(regular < width(font_medium(13.0)));
-                    assert!(width(font_medium(13.0)) < width(font_semibold(13.0)));
-                    ui.add(primary_button("Save"));
-                    ui.add(secondary_button("Cancel").min_size(egui::vec2(72.0, 28.0)));
-                    ui.add_enabled(false, danger_button("Delete"));
-                })
-                .textures_delta
-                .clear();
-            }
+        install_fonts(&ctx);
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let width = |font: egui::FontId| {
+                    let galley = ui.painter().layout_no_wrap(
+                        "Rusty Requester".to_owned(),
+                        font,
+                        egui::Color32::WHITE,
+                    );
+                    galley.size().x
+                };
+                let regular = width(egui::FontId::proportional(13.0));
+                assert!(regular < width(font_medium(13.0)));
+                assert!(width(font_medium(13.0)) < width(font_semibold(13.0)));
+                ui.add(primary_button("Save"));
+                ui.add(secondary_button("Cancel").min_size(egui::vec2(72.0, 28.0)));
+                ui.add_enabled(false, danger_button("Delete"));
+            })
+            .textures_delta
+            .clear();
         }
     }
 
