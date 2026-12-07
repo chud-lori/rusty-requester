@@ -41,8 +41,25 @@ pub fn accent() -> egui::Color32 {
     }
 }
 
+/// Premultiplies in linear space, as egui 0.29's `from_rgba_unmultiplied` did; the
+/// gamma-space version egui uses since 0.31 renders low-alpha tints much fainter.
 pub fn with_alpha(color: egui::Color32, alpha: u8) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+    use egui::ecolor::{gamma_u8_from_linear_f32, linear_f32_from_gamma_u8};
+    match alpha {
+        0 => egui::Color32::TRANSPARENT,
+        255 => egui::Color32::from_rgb(color.r(), color.g(), color.b()),
+        a => {
+            let premul = |c: u8| {
+                gamma_u8_from_linear_f32(linear_f32_from_gamma_u8(c) * f32::from(a) / 255.0)
+            };
+            egui::Color32::from_rgba_premultiplied(
+                premul(color.r()),
+                premul(color.g()),
+                premul(color.b()),
+                a,
+            )
+        }
+    }
 }
 
 /// Legacy constant kept as a compile-time fallback for call sites

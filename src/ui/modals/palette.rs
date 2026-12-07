@@ -125,7 +125,7 @@ impl ApiClient {
                             // saturated red block that read as a
                             // destructive state, not a selection.
                             let bg = if is_sel {
-                                egui::Color32::from_rgba_unmultiplied(206, 66, 43, 36)
+                                with_alpha(egui::Color32::from_rgb(206, 66, 43), 36)
                             } else if resp.hovered() {
                                 elevated()
                             } else {
@@ -313,7 +313,7 @@ impl ApiClient {
                             // softer tint + left accent bar for
                             // selection (was a saturated red block).
                             let bg = if is_sel {
-                                egui::Color32::from_rgba_unmultiplied(206, 66, 43, 36)
+                                with_alpha(egui::Color32::from_rgb(206, 66, 43), 36)
                             } else if resp.hovered() {
                                 elevated()
                             } else {
