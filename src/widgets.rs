@@ -1287,7 +1287,7 @@ pub struct ListRow<'a> {
     pub indent: f32,
 }
 
-const ROW_HEIGHT: f32 = 24.0;
+pub(crate) const ROW_HEIGHT: f32 = 28.0;
 pub(crate) const METHOD_SLOT_W: f32 = 44.0;
 
 /// Allocates and paints one row; the caller adds drag, rename or context menu on the Response.
@@ -1330,7 +1330,7 @@ fn paint_list_row(
     if row.selected {
         let bar = egui::Rect::from_center_size(
             egui::pos2(rect.left() + 1.0, rect.center().y),
-            egui::vec2(2.0, ROW_HEIGHT - 8.0),
+            egui::vec2(2.0, 16.0),
         );
         painter.rect_filled(bar, egui::CornerRadius::same(1), t.accent);
     }
@@ -2270,7 +2270,7 @@ mod tests {
     }
 
     #[test]
-    fn list_row_is_24px_and_lines_up_method_and_label() {
+    fn list_row_has_fixed_height_and_lines_up_method_and_label() {
         let ctx = egui::Context::default();
         let mut rects = Vec::new();
         let shapes = widget_frame(&ctx, vec![], |ui| {
@@ -2282,7 +2282,7 @@ mod tests {
                 super::list_row(ui, row("Health", &options, false), egui::Sense::click()).rect,
             );
         });
-        assert_eq!(rects[0].height(), 24.0);
+        assert_eq!(rects[0].height(), super::ROW_HEIGHT);
         assert_eq!(rects[1].top(), rects[0].bottom());
         let get = text_shape(&shapes, "GET").expect("GET tag");
         let options = text_shape(&shapes, "OPTIONS").expect("OPTIONS tag");
@@ -2335,14 +2335,14 @@ mod tests {
     }
 
     #[test]
-    fn section_header_is_a_24px_row_with_count() {
+    fn section_header_is_a_full_row_with_count() {
         let ctx = egui::Context::default();
         let mut rects = Vec::new();
         let shapes = widget_frame(&ctx, vec![], |ui| {
             rects.push(super::section_header(ui, "Collections", Some(3)).rect);
             rects.push(super::section_header(ui, "History", None).rect);
         });
-        assert_eq!(rects[0].height(), 24.0);
+        assert_eq!(rects[0].height(), super::ROW_HEIGHT);
         assert!(rects[1].top() - rects[0].bottom() >= 8.0 + 2.0);
         let title = text_shape(&shapes, "Collections").expect("title");
         let count = text_shape(&shapes, "3").expect("count");

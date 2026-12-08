@@ -428,6 +428,8 @@ struct ApiClient {
     /// active request editor. Set by the folder `⋯` menu →
     /// "Open overview". Cleared when the user picks any request.
     viewing_folder_id: Option<String>,
+    /// Request that was active when the overview opened; restored when it closes.
+    overview_return_request_id: Option<String>,
     /// Working copy of the folder description while the overview
     /// is open — written back to `Folder.description` on blur.
     editing_folder_desc: String,
@@ -640,6 +642,7 @@ impl Default for ApiClient {
             editing_settings: AppSettings::default(),
             show_about_modal: false,
             viewing_folder_id: None,
+            overview_return_request_id: None,
             editing_folder_desc: String::new(),
             show_command_palette: false,
             show_actions_palette: false,
@@ -1721,12 +1724,25 @@ impl ApiClient {
         let desc = find_folder_desc(&self.state.folders, folder_id).unwrap_or_default();
         self.viewing_folder_id = Some(folder_id.to_string());
         self.editing_folder_desc = desc;
-        self.selected_request_id = None;
+        if let Some(id) = self.selected_request_id.take() {
+            self.overview_return_request_id = Some(id);
+        }
+    }
+
+    /// Leave the collection overview and bring back the request that was open before it.
+    pub(crate) fn close_folder_overview(&mut self) {
+        self.viewing_folder_id = None;
+        if let Some(id) = self.overview_return_request_id.take() {
+            if self.state.open_tabs.iter().any(|t| t.request_id == id) {
+                self.selected_request_id = Some(id);
+            }
+        }
     }
 
     fn open_request(&mut self, folder_path: Vec<String>, request_id: String) {
         // Any request activation leaves the collection overview mode.
         self.viewing_folder_id = None;
+        self.overview_return_request_id = None;
 
         let outgoing_id = self.selected_request_id.clone();
 

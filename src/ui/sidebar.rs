@@ -569,6 +569,8 @@ impl ApiClient {
         path: Vec<String>,
         depth: usize,
     ) {
+        // Folder headers match the request rows below them.
+        ui.spacing_mut().interact_size.y = ROW_HEIGHT;
         let is_renaming = self.renaming_folder_id.as_ref() == Some(&folder.id);
         let query = self.search_query.to_lowercase();
         let searching = !query.is_empty();

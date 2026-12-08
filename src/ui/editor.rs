@@ -1899,7 +1899,7 @@ impl ApiClient {
         else {
             // Folder was deleted while we were viewing it — just
             // leave overview mode.
-            self.viewing_folder_id = None;
+            self.close_folder_overview();
             return;
         };
         let (req_count, sub_count) = count_requests_and_folders(&folder_snapshot);
@@ -1928,7 +1928,7 @@ impl ApiClient {
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                                 if close_x_button(ui, "Close collection overview").clicked() {
-                                    self.viewing_folder_id = None;
+                                    self.close_folder_overview();
                                 }
                             });
                         });

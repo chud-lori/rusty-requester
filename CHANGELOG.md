@@ -11,6 +11,14 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
+## Unreleased
+
+### Fixed
+- **Closing a collection overview brings back the request you had open.**
+  Before, the tab stayed but the editor was replaced by the welcome screen.
+- **Sidebar rows have more room.** Requests and folders are 28px tall
+  again, close to the spacing before 0.30.0.
+
 ## [0.30.0] — 2026-12-08
 
 ### Changed
