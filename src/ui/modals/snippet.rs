@@ -31,60 +31,24 @@ impl ApiClient {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("Code snippet")
-                            .size(14.0)
-                            .strong()
+                            .font(font_semibold(tokens().fs_section))
                             .color(text()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if close_x_button(ui, "Close panel").clicked() {
                             close_clicked = true;
                         }
-                    });
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("snippet_lang")
-                        .selected_text(self.snippet_lang.label())
-                        .width(160.0)
-                        .show_ui(ui, |ui| {
-                            for &lang in &[
-                                SnippetLang::Curl,
-                                SnippetLang::Python,
-                                SnippetLang::JavaScript,
-                                SnippetLang::HttpieShell,
-                            ] {
-                                ui.selectable_value(&mut self.snippet_lang, lang, lang.label());
-                            }
-                        });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icon_btn(ui, egui_phosphor::regular::COPY, "Copy redacted snippet")
-                            .clicked()
-                        {
-                            copy_clicked = true;
-                        }
-                        if ui
-                            .button("Copy raw")
-                            .on_hover_text("Copy snippet with original values")
-                            .clicked()
-                        {
-                            copy_raw_clicked = true;
-                        }
-                        // "Copied!" flash sits to the LEFT of the button
-                        // (layout is right-to-left). Visible for ~1.5s
-                        // after click, then fades out. Gives inline
-                        // feedback — the bottom-right toast gets hidden
-                        // behind this side panel so it wasn't noticed.
+                        // In the title row: the toolbar below has no spare width at the minimum panel size.
                         if let Some(t0) = self.snippet_copied_at {
                             let now = ui.ctx().input(|i| i.time);
                             let age = now - t0;
                             if age < 1.5 {
-                                ui.add_space(6.0);
                                 ui.label(
                                     egui::RichText::new(format!(
                                         "{} Copied",
                                         egui_phosphor::regular::CHECK
                                     ))
-                                    .color(C_GREEN)
+                                    .color(tokens().success)
                                     .size(12.0),
                                 );
                                 ui.ctx().request_repaint();
@@ -94,6 +58,8 @@ impl ApiClient {
                         }
                     });
                 });
+                ui.add_space(6.0);
+                (copy_clicked, copy_raw_clicked) = snippet_toolbar(ui, &mut self.snippet_lang);
                 ui.add_space(8.0);
                 egui::Frame::NONE
                     .fill(panel_dark())
@@ -107,36 +73,13 @@ impl ApiClient {
                             .auto_shrink([false, false])
                             .max_height(avail_h)
                             .show(ui, |ui| {
-                                // Two-column layout so wrapped lines
-                                // stay inside the content column instead
-                                // of snapping back to x=0 and colliding
-                                // with the next logical line's gutter.
                                 let gutter_w = 32.0;
-                                let line_count = snippet.split('\n').count().max(1);
                                 ui.horizontal_top(|ui| {
-                                    // Left — line numbers. One label per
-                                    // logical line; if the content wraps
-                                    // to multiple visual rows the gutter
-                                    // will trail shorter than the content,
-                                    // which matches Postman's behavior.
-                                    ui.vertical(|ui| {
-                                        ui.spacing_mut().item_spacing.y = 0.0;
-                                        for i in 1..=line_count {
-                                            ui.add_sized(
-                                                [gutter_w, 17.0],
-                                                egui::Label::new(
-                                                    egui::RichText::new(format!("{:>3}", i))
-                                                        .color(egui::Color32::from_rgb(
-                                                            100, 105, 115,
-                                                        ))
-                                                        .font(egui::FontId::monospace(12.5)),
-                                                ),
-                                            );
-                                        }
-                                    });
+                                    let (gutter, _) = ui.allocate_exact_size(
+                                        egui::vec2(gutter_w, 0.0),
+                                        egui::Sense::hover(),
+                                    );
                                     ui.add_space(6.0);
-                                    // Right — content; TextEdit owns its
-                                    // own wrap inside the remaining width.
                                     let mut text = snippet.clone();
                                     let lang = self.snippet_lang;
                                     let mut layouter =
@@ -147,14 +90,22 @@ impl ApiClient {
                                             job.wrap.max_width = wrap_width;
                                             ui.fonts_mut(|f| f.layout_job(job))
                                         };
-                                    ui.add(
-                                        egui::TextEdit::multiline(&mut text)
-                                            .code_editor()
-                                            .frame(text_edit_no_frame())
-                                            .interactive(false)
-                                            .desired_width(f32::INFINITY)
-                                            .layouter(&mut layouter),
-                                    );
+                                    let out = egui::TextEdit::multiline(&mut text)
+                                        .code_editor()
+                                        .frame(text_edit_no_frame())
+                                        .interactive(false)
+                                        .desired_width(f32::INFINITY)
+                                        .layouter(&mut layouter)
+                                        .show(ui);
+                                    for (i, top) in line_tops(&out.galley).into_iter().enumerate() {
+                                        ui.painter().text(
+                                            egui::pos2(gutter.right(), out.galley_pos.y + top),
+                                            egui::Align2::RIGHT_TOP,
+                                            (i + 1).to_string(),
+                                            egui::FontId::monospace(12.5),
+                                            muted(),
+                                        );
+                                    }
                                 });
                             });
                     });
@@ -171,5 +122,110 @@ impl ApiClient {
         if close_clicked {
             self.show_snippet_panel = false;
         }
+    }
+}
+
+/// Language picker and copy buttons; the picker gives up width so the buttons always fit.
+fn snippet_toolbar(ui: &mut egui::Ui, lang: &mut SnippetLang) -> (bool, bool) {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let copy =
+                icon_btn(ui, egui_phosphor::regular::COPY, "Copy redacted snippet").clicked();
+            let copy_raw = ui
+                .button("Copy raw")
+                .on_hover_text("Copy snippet with original values")
+                .clicked();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                egui::ComboBox::from_id_salt("snippet_lang")
+                    .selected_text(lang.label())
+                    .width(ui.available_width().min(160.0))
+                    .show_ui(ui, |ui| {
+                        for &l in &[
+                            SnippetLang::Curl,
+                            SnippetLang::Python,
+                            SnippetLang::JavaScript,
+                            SnippetLang::HttpieShell,
+                        ] {
+                            ui.selectable_value(lang, l, l.label());
+                        }
+                    });
+            });
+            (copy, copy_raw)
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Top of each logical line, so a wrapped line pushes the numbers below it down.
+fn line_tops(galley: &egui::Galley) -> Vec<f32> {
+    let mut tops = vec![];
+    let mut starts_line = true;
+    for row in &galley.rows {
+        if starts_line {
+            tops.push(row.pos.y);
+        }
+        starts_line = row.ends_with_newline;
+    }
+    tops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn galley(text: &str, wrap_width: f32) -> std::sync::Arc<egui::Galley> {
+        let ctx = egui::Context::default();
+        let mut galley = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut job = build_snippet_layout_job_content_only(text, SnippetLang::Curl);
+            job.wrap.max_width = wrap_width;
+            galley = Some(ui.fonts_mut(|f| f.layout_job(job)));
+        })
+        .textures_delta
+        .clear();
+        galley.unwrap()
+    }
+
+    #[test]
+    fn gutter_pitch_matches_text_rows() {
+        let text = vec!["curl -X GET"; 30].join("\n");
+        let g = galley(&text, f32::INFINITY);
+        let tops = line_tops(&g);
+        assert_eq!(tops.len(), 30);
+        let pitch = g.rows[1].pos.y - g.rows[0].pos.y;
+        assert_eq!(tops[29] - tops[0], 29.0 * pitch);
+    }
+
+    #[test]
+    fn gutter_skips_wrapped_rows() {
+        let text = format!("{}\nnext", "x".repeat(200));
+        let g = galley(&text, 100.0);
+        let tops = line_tops(&g);
+        assert_eq!(tops.len(), 2);
+        assert!(g.rows.len() > 2);
+        assert_eq!(tops[1], g.rows.last().unwrap().pos.y);
+    }
+
+    #[test]
+    fn toolbar_fits_minimum_panel_width() {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let mut lang = SnippetLang::HttpieShell;
+        let mut rect = egui::Rect::NOTHING;
+        for _ in 0..3 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                rect = ui
+                    .vertical(|ui| {
+                        ui.set_width(260.0);
+                        snippet_toolbar(ui, &mut lang);
+                    })
+                    .response
+                    .rect;
+            })
+            .textures_delta
+            .clear();
+        }
+        assert_eq!(rect.width(), 260.0);
     }
 }
