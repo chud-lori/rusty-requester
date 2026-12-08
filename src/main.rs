@@ -687,6 +687,11 @@ impl Default for ApiClient {
     }
 }
 
+/// The overview hides the active tab without closing it, so its id still counts.
+fn active_tab_to_persist(selected: Option<&str>, overview_return: Option<&str>) -> Option<String> {
+    selected.or(overview_return).map(str::to_string)
+}
+
 fn restored_active_tab(open_tabs: &[OpenTab], active_tab_id: Option<&str>) -> Option<OpenTab> {
     let by_id =
         active_tab_id.and_then(|id| open_tabs.iter().find(|tab| tab.request_id == id).cloned());
@@ -871,7 +876,10 @@ impl ApiClient {
         }
         // Sync the active-tab id into state so the workspace restores to
         // this tab on next launch.
-        self.state.active_tab_id = self.selected_request_id.clone();
+        self.state.active_tab_id = active_tab_to_persist(
+            self.selected_request_id.as_deref(),
+            self.overview_return_request_id.as_deref(),
+        );
         if let Some(parent) = self.storage_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
@@ -1725,6 +1733,7 @@ impl ApiClient {
         self.viewing_folder_id = Some(folder_id.to_string());
         self.editing_folder_desc = desc;
         if let Some(id) = self.selected_request_id.take() {
+            self.stash_response_for(&id);
             self.overview_return_request_id = Some(id);
         }
     }
@@ -1733,8 +1742,8 @@ impl ApiClient {
     pub(crate) fn close_folder_overview(&mut self) {
         self.viewing_folder_id = None;
         if let Some(id) = self.overview_return_request_id.take() {
-            if self.state.open_tabs.iter().any(|t| t.request_id == id) {
-                self.selected_request_id = Some(id);
+            if let Some(tab) = self.state.open_tabs.iter().find(|t| t.request_id == id) {
+                self.open_request(tab.folder_path.clone(), id);
             }
         }
     }
@@ -2089,6 +2098,8 @@ impl ApiClient {
             request_id: new_id.clone(),
             pinned: false,
         });
+        self.viewing_folder_id = None;
+        self.overview_return_request_id = None;
         self.selected_folder_path = vec![];
         self.selected_request_id = Some(new_id);
         self.scroll_active_tab_into_view = true;
@@ -3905,5 +3916,15 @@ mod tests {
         assert_eq!(results[0], Some(AssertionResult::Pass));
         assert_eq!(results[1], None);
         assert_eq!(results[2], None);
+    }
+
+    #[test]
+    fn active_tab_to_persist_keeps_the_tab_hidden_behind_an_overview() {
+        assert_eq!(active_tab_to_persist(None, Some("x")).as_deref(), Some("x"));
+        assert_eq!(
+            active_tab_to_persist(Some("y"), Some("x")).as_deref(),
+            Some("y")
+        );
+        assert_eq!(active_tab_to_persist(None, None), None);
     }
 }

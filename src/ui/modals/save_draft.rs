@@ -395,6 +395,8 @@ impl ApiClient {
             request_id: id.clone(),
             pinned: false,
         });
+        self.viewing_folder_id = None;
+        self.overview_return_request_id = None;
         self.selected_folder_path = vec![];
         self.selected_request_id = Some(id);
         self.scroll_active_tab_into_view = true;
