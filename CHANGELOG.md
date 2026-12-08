@@ -11,6 +11,19 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
+## Unreleased
+
+### Fixed
+- **New and duplicated tabs keep your last response.** Opening a new request
+  or duplicating a tab no longer wipes the response on the tab you left.
+- "Close all" and "Close others" leave a collection overview and show the tab
+  they select, and the responses of the closed tabs are freed.
+- Restoring a backup stops a request that is still sending for a tab the
+  backup does not have.
+- Cmd+P, Cmd+Shift+P, Cmd+K and Cmd+F wait while a dialog is open.
+- The code snippet panel can no longer grow so wide that it squeezes the URL
+  bar, and the collection settings fields fit inside narrow windows.
+
 ## [0.30.2] — 2026-12-08
 
 ### Fixed
