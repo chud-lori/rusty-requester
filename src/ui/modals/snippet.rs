@@ -21,7 +21,7 @@ impl ApiClient {
         egui::Panel::right("snippet_panel")
             .resizable(true)
             .default_size(380.0)
-            .size_range(280.0..=600.0)
+            .size_range(SNIPPET_MIN_W..=snippet_max_width(ui.available_width()))
             .frame(
                 egui::Frame::NONE
                     .fill(bg())
@@ -125,6 +125,16 @@ impl ApiClient {
     }
 }
 
+const SNIPPET_MIN_W: f32 = 280.0;
+const SNIPPET_MAX_W: f32 = 600.0;
+/// URL bar with Send and Code (468) plus the editor's 10 + 16 side margins.
+const EDITOR_MIN_W: f32 = 494.0;
+
+/// Widest the panel may get in `available` width and still leave the editor its minimum.
+fn snippet_max_width(available: f32) -> f32 {
+    (available - EDITOR_MIN_W).clamp(SNIPPET_MIN_W, SNIPPET_MAX_W)
+}
+
 /// Language picker and copy buttons; the picker gives up width so the buttons always fit.
 fn snippet_toolbar(ui: &mut egui::Ui, lang: &mut SnippetLang) -> (bool, bool) {
     ui.horizontal(|ui| {
@@ -205,6 +215,13 @@ mod tests {
         assert_eq!(tops.len(), 2);
         assert!(g.rows.len() > 2);
         assert_eq!(tops[1], g.rows.last().unwrap().pos.y);
+    }
+
+    #[test]
+    fn snippet_panel_leaves_the_editor_its_minimum_width() {
+        assert_eq!(snippet_max_width(1200.0), 600.0);
+        assert_eq!(snippet_max_width(900.0), 900.0 - EDITOR_MIN_W);
+        assert_eq!(snippet_max_width(580.0), SNIPPET_MIN_W);
     }
 
     #[test]

@@ -296,7 +296,24 @@ pub fn palette_for(theme: Theme) -> Palette {
 /// colors without threading a `Theme` arg through every function.
 /// `0` = `Theme::Dark`, `1` = `Theme::Light`, `2` = `Theme::Postman`
 /// (default 0).
+#[cfg(not(test))]
 static ACTIVE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+#[cfg(not(test))]
+fn with_active_theme<R>(f: impl FnOnce(&std::sync::atomic::AtomicU8) -> R) -> R {
+    f(&ACTIVE_THEME)
+}
+
+// Per test thread, so a test that switches to Light can't recolour a test running beside it.
+#[cfg(test)]
+thread_local! {
+    static ACTIVE_THEME: std::sync::atomic::AtomicU8 = const { std::sync::atomic::AtomicU8::new(0) };
+}
+
+#[cfg(test)]
+fn with_active_theme<R>(f: impl FnOnce(&std::sync::atomic::AtomicU8) -> R) -> R {
+    ACTIVE_THEME.with(f)
+}
 
 fn set_active_theme(theme: Theme) {
     let val = match theme {
@@ -304,12 +321,12 @@ fn set_active_theme(theme: Theme) {
         Theme::Light => 1u8,
         Theme::Postman => 2u8,
     };
-    ACTIVE_THEME.store(val, std::sync::atomic::Ordering::Relaxed);
+    with_active_theme(|t| t.store(val, std::sync::atomic::Ordering::Relaxed));
 }
 
 /// Current active theme, for code that must branch on all three themes.
 pub(crate) fn current_theme() -> Theme {
-    match ACTIVE_THEME.load(std::sync::atomic::Ordering::Relaxed) {
+    match with_active_theme(|t| t.load(std::sync::atomic::Ordering::Relaxed)) {
         1 => Theme::Light,
         2 => Theme::Postman,
         _ => Theme::Dark,
@@ -599,8 +616,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_theme_switch_stays_on_its_own_test_thread() {
+        std::thread::spawn(|| set_active_theme(Theme::Light))
+            .join()
+            .unwrap();
+        assert_eq!(current_theme(), Theme::Dark);
+    }
+
+    #[test]
     fn weights_and_buttons_render() {
-        // Calls install_fonts, not apply_style: the active theme is global and other tests read it.
         let ctx = egui::Context::default();
         install_fonts(&ctx);
         for _ in 0..2 {
