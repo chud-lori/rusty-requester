@@ -74,7 +74,7 @@ impl ApiClient {
                         });
                         note(
                             ui,
-                            "Your data (data.json — collections, history, OAuth tokens, env vars) \
+                            "Your data (data.json: collections, history, OAuth tokens, env vars) \
                              is untouched. You'll see a live log while it runs.",
                         );
                     } else {
@@ -145,7 +145,7 @@ impl ApiClient {
         }
         if copy_curl {
             ctx.copy_text(curl_cmd.to_string());
-            self.show_toast("Update command copied — paste in your terminal");
+            self.show_toast("Update command copied. Paste it in your terminal.");
         }
         if open_releases {
             // Best-effort platform-specific open. Silently ignores
@@ -312,22 +312,14 @@ impl ApiClient {
                             );
                             let status = latest_update_status(&tail)
                                 .unwrap_or_else(|| "Starting installer...".to_string());
-                            let status_text = truncate_middle(&status, 92);
-                            let status_rect = ui
-                                .allocate_ui_with_layout(
-                                    egui::vec2(ui.available_width(), 18.0),
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| {
-                                        ui.set_clip_rect(ui.max_rect());
-                                        ui.label(
-                                            egui::RichText::new(status_text)
-                                                .color(t.muted)
-                                                .font(egui::FontId::monospace(t.fs_caption)),
-                                        );
-                                    },
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&status)
+                                        .color(t.muted)
+                                        .font(egui::FontId::monospace(t.fs_caption)),
                                 )
-                                .response;
-                            status_rect.on_hover_text(status);
+                                .truncate(),
+                            );
                             let log_label =
                                 truncate_middle(&format!("Log: {}", log_path.display()), 78);
                             ui.label(
@@ -390,17 +382,14 @@ impl ApiClient {
 
         let (border_color, title) = if success {
             (
-                egui::Color32::from_rgb(76, 175, 80),
+                tokens().success,
                 // Phosphor CHECK — egui's bundled font has no U+2713
                 // glyph, so a literal `✓` renders as a tofu square
                 // (`sidebar.rs:926` already calls this out).
                 format!("{}  Updated to v{}", egui_phosphor::regular::CHECK, detail),
             )
         } else {
-            (
-                egui::Color32::from_rgb(244, 67, 54),
-                "Update failed".to_string(),
-            )
+            (tokens().danger, "Update failed".to_string())
         };
 
         egui::Area::new(egui::Id::unique("post_update_banner"))

@@ -297,8 +297,8 @@ fn fuzzy_contains(haystack: &str, needle: &str) -> bool {
     false
 }
 
-// Twelve 24px rows before the result list scrolls.
-const PALETTE_LIST_H: f32 = 12.0 * 24.0;
+// Ten whole rows before the result list scrolls, so no row is cut off.
+const PALETTE_LIST_H: f32 = 10.0 * ROW_HEIGHT;
 
 /// Shared ⌘P / ⇧⌘P shell: no dim backdrop, so the shadow carries the depth.
 fn palette_modal(
@@ -390,5 +390,42 @@ fn action_icon(action: crate::actions::PaletteAction) -> &'static str {
         A::ClearHistory => icon::TRASH,
         A::ToggleSidebarHistory => icon::SIDEBAR,
         A::ShowAbout => icon::INFO,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_shows_whole_rows() {
+        let ctx = egui::Context::default();
+        let (mut view_h, mut row_h) = (0.0, 0.0);
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                view_h = egui::ScrollArea::vertical()
+                    .max_height(PALETTE_LIST_H)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for _ in 0..20 {
+                            let row = ListRow {
+                                label: "request",
+                                leading: RowLeading::None,
+                                trailing: None,
+                                selected: false,
+                                indent: 0.0,
+                            };
+                            row_h = list_row(ui, row, egui::Sense::click()).rect.height();
+                        }
+                    })
+                    .inner_rect
+                    .height();
+            })
+            .textures_delta
+            .clear();
+        }
+        assert_eq!(view_h, PALETTE_LIST_H);
+        assert_eq!(view_h % row_h, 0.0, "{view_h}px list cuts a {row_h}px row");
     }
 }

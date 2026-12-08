@@ -482,11 +482,11 @@ fn path_field_group(
     );
     ui.horizontal(|ui| {
         let button_w = 96.0;
-        let input_w = (ui.available_width() - button_w - 10.0).max(220.0);
+        let input_w = (ui.available_width() - button_w - 10.0).max(0.0);
         let response = framed_text_field(ui, input_w, value, placeholder);
         *changed |= response.changed();
         if ui
-            .add(secondary_button("Choose...").min_size(egui::vec2(button_w, 28.0)))
+            .add(secondary_button("Choose…").min_size(egui::vec2(button_w, 28.0)))
             .clicked()
         {
             choose();

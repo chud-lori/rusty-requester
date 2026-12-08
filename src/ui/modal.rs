@@ -141,11 +141,21 @@ impl<'a> AppModal<'a> {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.set_min_height(28.0);
-                            ui.label(
-                                egui::RichText::new(self.title)
-                                    .font(font_semibold(t.fs_title))
-                                    .color(t.text),
-                            );
+                            let mut title_w = ui.available_width();
+                            if self.closable {
+                                title_w -= CLOSE_SIZE + ui.spacing().item_spacing.x;
+                            }
+                            ui.scope(|ui| {
+                                ui.set_max_width(title_w);
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(self.title)
+                                            .font(font_semibold(t.fs_title))
+                                            .color(t.text),
+                                    )
+                                    .truncate(),
+                                );
+                            });
                             if self.closable {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -224,10 +234,12 @@ impl<'a> AppModal<'a> {
 /// Footer button size, shared so every modal's buttons line up.
 pub const FOOTER_BUTTON: egui::Vec2 = egui::vec2(72.0, 28.0);
 
+const CLOSE_SIZE: f32 = 28.0;
+
 /// Neutral X, not red: closing is not destructive.
 fn close_button(ui: &mut egui::Ui) -> egui::Response {
     let t = tokens();
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(CLOSE_SIZE), egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let hovered = resp.hovered();
         if hovered {
@@ -449,6 +461,61 @@ mod tests {
         );
         let (b, _) = frame(&ctx, input(vec![press(BACKDROP, false)]), m);
         assert!(!a && !b);
+    }
+
+    /// Horizontal ink extent of the painted text shapes whose text starts with `prefix`.
+    fn ink_x(
+        ctx: &egui::Context,
+        shapes: Vec<egui::epaint::ClippedShape>,
+        prefix: &str,
+    ) -> (f32, f32) {
+        let text: Vec<_> = shapes
+            .into_iter()
+            .filter(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text.starts_with(prefix)))
+            .collect();
+        assert!(!text.is_empty(), "no text shape starting with {prefix:?}");
+        let mut range = (f32::INFINITY, f32::NEG_INFINITY);
+        for prim in ctx.tessellate(text, 1.0) {
+            if let egui::epaint::Primitive::Mesh(mesh) = prim.primitive {
+                for v in mesh.vertices {
+                    range = (range.0.min(v.pos.x), range.1.max(v.pos.x));
+                }
+            }
+        }
+        range
+    }
+
+    #[test]
+    fn long_title_truncates_before_close_button() {
+        let ctx = egui::Context::default();
+        let title: &'static str = "A".repeat(200).leak();
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut shapes = vec![];
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(input(), |ui| {
+                AppModal::new("long", title)
+                    .size(ModalSize::Sm)
+                    .show(ui.ctx(), |ui, _| ui.label("body"));
+            });
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        let modal = ctx
+            .memory(|m| m.area_rect(egui::Id::unique("long")))
+            .expect("modal area");
+        assert_eq!(modal.width(), 400.0);
+        let (_, title_right) = ink_x(&ctx, shapes.clone(), "AAAA");
+        let (x_left, _) = ink_x(&ctx, shapes, egui_phosphor::regular::X);
+        assert!(
+            title_right < x_left,
+            "title ink ends at {title_right}, close X starts at {x_left}"
+        );
     }
 
     #[test]
