@@ -292,10 +292,8 @@ impl ApiClient {
                 let mut toggle_pin: Option<usize> = None;
                 let mut start_rename: Option<usize> = None;
                 let mut reorder: Option<(usize, usize)> = None;
-                let active_request_id = self
-                    .selected_request_id
-                    .clone()
-                    .or_else(|| self.state.active_tab_id.clone());
+                let shown_request_id = self.selected_request_id.clone();
+                let viewing_overview = self.viewing_folder_id.is_some();
 
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -351,8 +349,11 @@ impl ApiClient {
                                                 "(missing)".to_string(),
                                                 String::new(),
                                             ));
-                                            let is_active = active_request_id.as_deref()
-                                                == Some(tab.request_id.as_str());
+                                            let is_active = tab_is_active(
+                                                shown_request_id.as_deref(),
+                                                viewing_overview,
+                                                &tab.request_id,
+                                            );
                                             let is_renaming = self.rename_in_tab
                                                 && self.renaming_request_id.as_deref()
                                                     == Some(tab.request_id.as_str());
@@ -2045,6 +2046,11 @@ impl ApiClient {
     }
 }
 
+/// A tab looks active only while its request is the one on screen.
+fn tab_is_active(selected: Option<&str>, viewing_overview: bool, tab_id: &str) -> bool {
+    !viewing_overview && selected == Some(tab_id)
+}
+
 /// Count requests and subfolders recursively.
 fn count_requests_and_folders(folder: &Folder) -> (usize, usize) {
     let mut reqs = folder.requests.len();
@@ -2112,4 +2118,17 @@ fn try_decode_jwt(token: &str) -> Option<(String, String)> {
     let header = decode_segment(parts[0])?;
     let payload = decode_segment(parts[1])?;
     Some((header, payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tab_is_active;
+
+    #[test]
+    fn tab_is_active_only_when_its_request_is_shown() {
+        assert!(tab_is_active(Some("a"), false, "a"));
+        assert!(!tab_is_active(Some("b"), false, "a"));
+        assert!(!tab_is_active(None, false, "a"));
+        assert!(!tab_is_active(Some("a"), true, "a"));
+    }
 }
