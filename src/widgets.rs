@@ -90,10 +90,11 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
     // with the accent was at ~4:1 contrast on dark bg (below WCAG AA)
     // and consistently felt cramped to users. VS Code / GitHub / Linear
     // all leave active-tab text plain + colored indicator.
+    let size = tokens().fs_body;
     let rich = if selected {
-        egui::RichText::new(label).color(text()).strong().size(13.0)
+        egui::RichText::new(label).color(text()).strong().size(size)
     } else {
-        egui::RichText::new(label).color(muted()).size(13.0)
+        egui::RichText::new(label).color(muted()).size(size)
     };
     let btn = egui::Button::new(rich)
         .stroke(egui::Stroke::NONE)
@@ -101,7 +102,7 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
         .min_size(egui::vec2(90.0, 30.0));
     let resp = add_ghost_button(ui, btn).on_hover_cursor(egui::CursorIcon::PointingHand);
     if show_dot && ui.is_rect_visible(resp.rect) {
-        let font = egui::FontId::new(13.0, egui::FontFamily::Proportional);
+        let font = egui::FontId::new(size, egui::FontFamily::Proportional);
         let label_w = ui
             .fonts_mut(|f| f.layout_no_wrap(label.to_string(), font, egui::Color32::WHITE))
             .size()
@@ -233,20 +234,21 @@ struct KvRowDrag {
     enabled: bool,
 }
 
+/// Where a rendered row put its cells, so the lifted card can match it.
+#[derive(Clone, Copy)]
+struct KvRowRects {
+    row: egui::Rect,
+    handle: egui::Rect,
+    toggle: egui::Rect,
+    key: egui::Rect,
+    value: egui::Rect,
+}
+
 /// The lifted row, drawn above everything. Follows the pointer vertically
 /// and stays pinned to the table's left edge, like the row it came from.
-fn paint_kv_drag_card(
-    ui: &egui::Ui,
-    d: &KvRowDrag,
-    pointer: egui::Pos2,
-    left: f32,
-    width: f32,
-    key_w: f32,
-) {
-    let rect = egui::Rect::from_min_size(
-        egui::pos2(left, pointer.y - d.grab.y - 3.0),
-        egui::vec2(width, 32.0),
-    );
+fn paint_kv_drag_card(ui: &egui::Ui, d: &KvRowDrag, pointer: egui::Pos2, r: &KvRowRects) {
+    let top = pointer.y - d.grab.y - (r.handle.top() - r.row.top());
+    let rect = egui::Rect::from_min_size(egui::pos2(r.row.left(), top), r.row.size());
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         egui::Id::unique("kv_drag_card"),
@@ -261,41 +263,33 @@ fn paint_kv_drag_card(
         egui::StrokeKind::Middle,
     );
     let y = rect.center().y;
-    let mut x = rect.left() + 12.0;
     painter.text(
-        egui::pos2(x, y),
+        egui::pos2(r.handle.center().x, y),
         egui::Align2::CENTER_CENTER,
         egui_phosphor::regular::DOTS_SIX_VERTICAL,
         egui::FontId::proportional(13.0),
         text(),
     );
-    x += 14.0;
     if d.enabled {
         painter.text(
-            egui::pos2(x + 8.0, y),
+            egui::pos2(r.toggle.center().x, y),
             egui::Align2::CENTER_CENTER,
             egui_phosphor::regular::CHECK,
             egui::FontId::proportional(9.0),
             accent(),
         );
     }
-    x += 30.0;
+    let inset = f32::from(text_edit_no_frame().inner_margin.left);
     let font = egui::FontId::proportional(13.0);
-    painter.text(
-        egui::pos2(x, y),
-        egui::Align2::LEFT_CENTER,
-        elide(&d.key, key_w - 8.0, &font, ui),
-        font.clone(),
-        text(),
-    );
-    x += key_w + 8.0;
-    painter.text(
-        egui::pos2(x, y),
-        egui::Align2::LEFT_CENTER,
-        elide(&d.value, (rect.right() - x - 12.0).max(0.0), &font, ui),
-        font,
-        muted(),
-    );
+    for (cell, s, color) in [(r.key, &d.key, text()), (r.value, &d.value, muted())] {
+        painter.text(
+            egui::pos2(cell.left() + inset, y),
+            egui::Align2::LEFT_CENTER,
+            elide(s, (cell.width() - inset * 2.0).max(0.0), &font, ui),
+            font.clone(),
+            color,
+        );
+    }
 }
 
 pub fn render_kv_table(
@@ -345,8 +339,9 @@ pub fn render_kv_table(
 
     // Mirrors the handle and toggle slots so the header and ghost row line up with real rows.
     let lead_slots = |ui: &mut egui::Ui, h: f32| {
-        ui.allocate_exact_size(egui::vec2(handle_w, h), egui::Sense::hover());
-        ui.allocate_exact_size(egui::vec2(toggle_size, h), egui::Sense::hover());
+        let (handle, _) = ui.allocate_exact_size(egui::vec2(handle_w, h), egui::Sense::hover());
+        let (toggle, _) = ui.allocate_exact_size(egui::vec2(toggle_size, h), egui::Sense::hover());
+        (handle, toggle)
     };
     let text_inset = f32::from(text_edit_no_frame().inner_margin.left);
     let header_cell = |ui: &mut egui::Ui, width: f32, label: &str| {
@@ -440,7 +435,7 @@ pub fn render_kv_table(
     let mut slot = 0usize;
     let mut prev_top: Option<f32> = None;
     let mut table_span: Option<(f32, f32)> = None;
-    let table_left = ui.cursor().left();
+    let mut row_rects: Option<KvRowRects> = None;
 
     for &i in &order {
         if let Some(t) = target {
@@ -461,6 +456,7 @@ pub fn render_kv_table(
         // Focus below adds a thin accent line when the user enters it.
         // No zebra — the per-row separators already pair key↔value, and
         // stripes on top of them read as double row structure.
+        let mut cells = [egui::Rect::NOTHING; 4];
         let row_frame = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
             .corner_radius(egui::CornerRadius::same(5))
@@ -474,7 +470,7 @@ pub fn render_kv_table(
                     let mut row_has_focus = false;
                     ui.horizontal(|ui| {
                         if is_last_blank {
-                            lead_slots(ui, row_h);
+                            (cells[0], cells[1]) = lead_slots(ui, row_h);
                         } else {
                             let (handle_rect, handle_resp) = ui.allocate_exact_size(
                                 egui::vec2(handle_w, row_h),
@@ -546,6 +542,7 @@ pub fn render_kv_table(
                                 } else {
                                     "Enable row"
                                 });
+                            (cells[0], cells[1]) = (handle_rect, toggle_resp.rect);
                             row_has_focus |= toggle_resp.has_focus();
                             if toggle_resp.clicked() {
                                 row.enabled = !row.enabled;
@@ -574,6 +571,7 @@ pub fn render_kv_table(
                             sanitize_pasted(&mut row.key);
                             changed = true;
                         }
+                        cells[2] = key_resp.rect;
                         row_has_focus |= key_resp.has_focus();
                         ui.add_space(cell_pad);
 
@@ -595,6 +593,7 @@ pub fn render_kv_table(
                             sanitize_pasted(&mut row.value);
                             changed = true;
                         }
+                        cells[3] = val_resp.rect;
                         row_has_focus |= val_resp.has_focus();
 
                         if show_description {
@@ -646,6 +645,14 @@ pub fn render_kv_table(
                 });
                 let row_resp = row_inner.response;
                 let row_has_focus = row_inner.inner;
+                let [handle, toggle, key, value] = cells;
+                row_rects = Some(KvRowRects {
+                    row: row_resp.rect,
+                    handle,
+                    toggle,
+                    key,
+                    value,
+                });
                 let row_hovered = ui.rect_contains_pointer(row_resp.rect);
                 if ui.is_rect_visible(row_resp.rect) {
                     // Focus keeps its accent stroke (the one border that
@@ -703,11 +710,11 @@ pub fn render_kv_table(
         ui.add_space(2.0);
     }
 
-    if let (Some(d), Some(pointer)) = (&drag, ctx.pointer_interact_pos()) {
+    if let (Some(d), Some(pointer), Some(r)) = (&drag, ctx.pointer_interact_pos(), &row_rects) {
         ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         let t = kv_preview_target(&centers, pointer.y).min(row_count - 2);
         ctx.data_mut(|m| m.insert_temp(target_id, t));
-        paint_kv_drag_card(ui, d, pointer, table_left, usable, key_w);
+        paint_kv_drag_card(ui, d, pointer, r);
         if ctx.input(|i| i.pointer.any_released()) {
             // Dropping well outside the table cancels, like Escape.
             let inside = table_span
@@ -838,7 +845,7 @@ pub fn render_single_tab(
         let tab_bg = if is_active {
             sunken()
         } else if resp.hovered() {
-            ui.visuals().widgets.hovered.bg_fill
+            hover()
         } else {
             egui::Color32::TRANSPARENT
         };
@@ -865,7 +872,6 @@ pub fn render_single_tab(
             );
         }
 
-        let method_slot_w = 46.0;
         let mut pad_left = rect.left() + 12.0;
         let mid_y = rect.center().y;
 
@@ -884,7 +890,7 @@ pub fn render_single_tab(
         }
         paint_method_tag(ui.painter(), egui::pos2(pad_left, mid_y), method);
 
-        let name_x = pad_left + method_slot_w;
+        let name_x = pad_left + METHOD_SLOT_W;
         let name_color = if is_active {
             text()
         } else if resp.hovered() {
@@ -916,7 +922,7 @@ pub fn render_single_tab(
         if has_indicator {
             let dot_x = rect.right() - 30.0;
             ui.painter()
-                .circle_filled(egui::pos2(dot_x, mid_y), 3.5, C_ORANGE);
+                .circle_filled(egui::pos2(dot_x, mid_y), 3.5, warning());
         }
     }
 
@@ -990,10 +996,11 @@ pub fn render_single_tab(
             ui.horizontal(|ui| {
                 let (dot_rect, _) =
                     ui.allocate_exact_size(egui::vec2(9.0, 11.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot_rect.center(), 3.0, C_ORANGE);
+                ui.painter()
+                    .circle_filled(dot_rect.center(), 3.0, warning());
                 ui.label(
                     egui::RichText::new("Unsaved draft")
-                        .color(C_ORANGE)
+                        .color(warning())
                         .size(11.0)
                         .strong(),
                 );
@@ -1003,10 +1010,11 @@ pub fn render_single_tab(
             ui.horizontal(|ui| {
                 let (dot_rect, _) =
                     ui.allocate_exact_size(egui::vec2(9.0, 11.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot_rect.center(), 3.0, C_ORANGE);
+                ui.painter()
+                    .circle_filled(dot_rect.center(), 3.0, warning());
                 ui.label(
                     egui::RichText::new("Unsaved changes")
-                        .color(C_ORANGE)
+                        .color(warning())
                         .size(11.0)
                         .strong(),
                 );
@@ -1272,14 +1280,14 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
             egui::pos2(rect.left() + 10.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             icon,
-            egui::FontId::proportional(14.0),
+            egui::FontId::proportional(tokens().fs_body + 1.0),
             icon_color,
         );
         ui.painter().text(
             egui::pos2(rect.left() + 32.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(tokens().fs_body),
             label_color,
         );
     }
@@ -1304,7 +1312,7 @@ pub struct ListRow<'a> {
 }
 
 pub(crate) const ROW_HEIGHT: f32 = 28.0;
-pub(crate) const METHOD_SLOT_W: f32 = 44.0;
+pub(crate) const METHOD_SLOT_W: f32 = 52.0;
 
 /// Allocates and paints one row; the caller adds drag, rename or context menu on the Response.
 pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui::Response {
@@ -1446,14 +1454,18 @@ pub fn section_text(title: &str, count: Option<usize>) -> egui::RichText {
 }
 
 fn method_tag_font() -> egui::FontId {
-    let size = match current_theme() {
+    method_tag_font_for(current_theme())
+}
+
+fn method_tag_font_for(theme: Theme) -> egui::FontId {
+    let size = match theme {
         Theme::Postman => 10.0,
         Theme::Dark | Theme::Light => 10.5,
     };
     font_semibold(size)
 }
 
-/// Method name in its colour, left-aligned in a fixed 44px slot so names line up.
+/// Method name in its colour, left-aligned in a fixed slot so names line up.
 pub fn method_tag(ui: &mut egui::Ui, method: &HttpMethod) -> egui::Response {
     let height = ui.spacing().interact_size.y;
     let (rect, resp) =
@@ -1643,7 +1655,8 @@ fn render_json_tree_inner(
                     ui.painter()
                         .rect_filled(rect, egui::CornerRadius::same(3), elevated());
                 }
-                let mut x = rect.left() + 16.0 * depth as f32 + 18.0;
+                // CollapsingHeader puts a sibling header's text one indent in; the body indent nests levels.
+                let mut x = rect.left() + ui.spacing().indent;
                 let y = rect.center().y;
                 let font = egui::FontId::monospace(12.5);
                 if !key.is_empty() {
@@ -1719,10 +1732,6 @@ fn json_header_with_menu(
     body: impl FnOnce(&mut egui::Ui),
 ) {
     ui.horizontal(|ui| {
-        // Tighter indent per level — was 16 px which added up to
-        // giant gaps at depth 4+. And a single space between the key
-        // and its summary (was two) pulls the `{...}` block closer.
-        ui.add_space(10.0 * depth as f32);
         // Collapse vertical item spacing for nested rows so lines sit
         // snugly on top of each other, like a proper tree. Leaves the
         // outer panel's spacing alone.
@@ -1811,10 +1820,23 @@ fn json_header(
 }
 
 fn json_leaf_style(v: &Value) -> (egui::Color32, String) {
+    // Each colour keeps at least 4.5:1 on its theme's panel.
+    let (string, number, boolean) = match current_theme() {
+        Theme::Dark => (
+            egui::Color32::from_rgb(230, 219, 116),
+            egui::Color32::from_rgb(174, 129, 255),
+            egui::Color32::from_rgb(249, 65, 127),
+        ),
+        Theme::Light | Theme::Postman => (
+            egui::Color32::from_rgb(10, 48, 105),
+            egui::Color32::from_rgb(149, 56, 0),
+            egui::Color32::from_rgb(207, 34, 46),
+        ),
+    };
     match v {
-        Value::String(s) => (egui::Color32::from_rgb(230, 219, 116), format!("\"{}\"", s)),
-        Value::Number(n) => (egui::Color32::from_rgb(174, 129, 255), n.to_string()),
-        Value::Bool(b) => (egui::Color32::from_rgb(249, 38, 114), b.to_string()),
+        Value::String(s) => (string, format!("\"{}\"", s)),
+        Value::Number(n) => (number, n.to_string()),
+        Value::Bool(b) => (boolean, b.to_string()),
         Value::Null => (muted(), "null".to_string()),
         _ => (text(), v.to_string()),
     }
@@ -1904,20 +1926,8 @@ pub fn render_time_breakdown(
     let waiting_start = prepare_ms;
     let download_start = prepare_ms + waiting_ms;
 
-    row(
-        ui,
-        "Prepare",
-        prepare_start,
-        prepare_ms,
-        egui::Color32::from_rgb(120, 120, 120),
-    );
-    row(
-        ui,
-        "Waiting (TTFB)",
-        waiting_start,
-        waiting_ms,
-        egui::Color32::from_rgb(74, 129, 232),
-    );
+    row(ui, "Prepare", prepare_start, prepare_ms, muted());
+    row(ui, "Waiting (TTFB)", waiting_start, waiting_ms, accent());
     row(ui, "Download", download_start, download_ms, success_green());
 
     ui.add_space(2.0);
@@ -1925,7 +1935,7 @@ pub fn render_time_breakdown(
     ui.add_space(2.0);
     ui.label(
         egui::RichText::new(
-            "DNS / TCP / TLS phases are rolled into Waiting — reqwest's \
+            "DNS / TCP / TLS phases are rolled into Waiting; reqwest's \
              high-level client doesn't expose them individually.",
         )
         .size(10.5)
@@ -1960,6 +1970,7 @@ pub fn render_size_breakdown(
                    total: usize,
                    headers: usize,
                    body: usize,
+                   icon: &str,
                    accent: egui::Color32| {
         // Section header — colored badge + title + total.
         ui.horizontal(|ui| {
@@ -1968,6 +1979,13 @@ pub fn render_size_breakdown(
                 rect,
                 egui::CornerRadius::same(4),
                 accent.linear_multiply(0.25),
+            );
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(12.0),
+                accent,
             );
             ui.label(egui::RichText::new(title).strong().color(text()).size(13.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2013,7 +2031,8 @@ pub fn render_size_breakdown(
         resp_total,
         response_headers_bytes,
         response_body_bytes,
-        egui::Color32::from_rgb(74, 129, 232),
+        egui_phosphor::regular::ARROW_DOWN,
+        tokens().accent_text,
     );
     ui.add_space(6.0);
     ui.separator();
@@ -2024,7 +2043,8 @@ pub fn render_size_breakdown(
         req_total,
         request_headers_bytes,
         request_body_bytes,
-        egui::Color32::from_rgb(212, 175, 55),
+        egui_phosphor::regular::ARROW_UP,
+        warning(),
     );
 }
 
@@ -2065,7 +2085,8 @@ pub fn mask_token(token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{kv_preview_target, normalize_link, reorder_move, short_path, url_at};
-    use crate::model::HttpMethod;
+    use crate::model::{HttpMethod, Theme};
+    use crate::theme::{elevated, text, with_alpha};
 
     #[test]
     fn kv_preview_target_counts_rows_above_pointer() {
@@ -2367,7 +2388,7 @@ mod tests {
         assert_eq!(get.pos.x, rects[0].left() + 8.0 + 14.0);
         let users = text_shape(&shapes, "Users").expect("label");
         let health = text_shape(&shapes, "Health").expect("label");
-        assert_eq!(users.pos.x, get.pos.x + 44.0 + 6.0);
+        assert_eq!(users.pos.x, get.pos.x + super::METHOD_SLOT_W + 6.0);
         assert_eq!(users.pos.x, health.pos.x);
         let trailing = text_shape(&shapes, "12 ms").expect("trailing");
         let right = trailing.pos.x + trailing.galley.size().x;
@@ -2427,13 +2448,13 @@ mod tests {
     }
 
     #[test]
-    fn method_tag_allocates_a_44px_slot() {
+    fn method_tag_allocates_its_slot() {
         let ctx = egui::Context::default();
         let mut rect = egui::Rect::NOTHING;
         let shapes = widget_frame(&ctx, vec![], |ui| {
             rect = super::method_tag(ui, &HttpMethod::DELETE).rect;
         });
-        assert_eq!(rect.width(), 44.0);
+        assert_eq!(rect.width(), super::METHOD_SLOT_W);
         let tag = text_shape(&shapes, "DELETE").expect("tag");
         assert_eq!(tag.pos.x, rect.left());
     }
@@ -2472,5 +2493,198 @@ mod tests {
         let title = text_shape(&shapes, "No environments yet").expect("title");
         let c = title.visual_bounding_rect().center().x;
         assert!((c - 200.0).abs() < 1.0);
+    }
+
+    fn install_semibold(ctx: &egui::Context) {
+        let mut fonts = egui::FontDefinitions::default();
+        let tweak = egui::FontTweak {
+            coords: egui::epaint::text::VariationCoords::new([(b"wght", 600.0)]),
+            ..Default::default()
+        };
+        fonts.font_data.insert(
+            "Inter SemiBold".to_owned(),
+            std::sync::Arc::new(
+                egui::FontData::from_static(include_bytes!("../assets/InterVariable.ttf"))
+                    .tweak(tweak),
+            ),
+        );
+        fonts.families.insert(
+            egui::FontFamily::Name("semibold".into()),
+            vec!["Inter SemiBold".to_owned()],
+        );
+        ctx.set_fonts(fonts);
+    }
+
+    /// Left and right edges of the pixels a text shape actually draws.
+    fn ink_x(ctx: &egui::Context, shape: egui::Shape) -> (f32, f32) {
+        let clipped = egui::epaint::ClippedShape::new(egui::Rect::EVERYTHING, shape);
+        ctx.tessellate(vec![clipped], 1.0)
+            .iter()
+            .filter_map(|p| match &p.primitive {
+                egui::epaint::Primitive::Mesh(m) => Some(m),
+                _ => None,
+            })
+            .flat_map(|m| m.vertices.iter().map(|v| v.pos.x))
+            .fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+    }
+
+    #[test]
+    fn method_tags_fit_their_slot_on_every_theme() {
+        let ctx = egui::Context::default();
+        install_semibold(&ctx);
+        let mut shapes = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
+                for method in HttpMethod::ALL {
+                    let galley = ui.painter().layout_no_wrap(
+                        method.to_string(),
+                        super::method_tag_font_for(theme),
+                        egui::Color32::WHITE,
+                    );
+                    shapes.push((theme, method, galley));
+                }
+            }
+        });
+        out.textures_delta.clear();
+        for (theme, method, galley) in shapes {
+            let shape = egui::Shape::galley(egui::Pos2::ZERO, galley, egui::Color32::WHITE);
+            let (_, right) = ink_x(&ctx, shape);
+            assert!(
+                right <= super::METHOD_SLOT_W - 3.0,
+                "{theme:?} {method}: {right}px of ink in a {}px slot",
+                super::METHOD_SLOT_W
+            );
+        }
+    }
+
+    #[test]
+    fn tab_name_starts_after_the_method_tag() {
+        let ctx = egui::Context::default();
+        install_semibold(&ctx);
+        let shapes = widget_frame(&ctx, vec![], |ui| {
+            super::render_single_tab(
+                ui,
+                0,
+                &HttpMethod::OPTIONS,
+                "Health",
+                "",
+                false,
+                false,
+                false,
+                false,
+                false,
+            );
+        });
+        let ink = |s: &str| {
+            let t = text_shape(&shapes, s).expect(s);
+            ink_x(&ctx, egui::Shape::Text(t.clone()))
+        };
+        let (_, tag_right) = ink("OPTIONS");
+        let (name_left, _) = ink("Health");
+        assert!(
+            name_left - tag_right >= 3.0,
+            "tag ink ends at {tag_right}, name starts at {name_left}"
+        );
+    }
+
+    #[test]
+    fn kv_drag_card_lines_up_with_its_row() {
+        let ctx = egui::Context::default();
+        let mk = |k: &str| crate::model::KvRow::new(k, format!("{k}-v"));
+        let mut rows = vec![mk("a"), mk("b"), mk("c")];
+        let mut t = 0.0;
+        kv_frame(&ctx, &mut rows, t, vec![]);
+        let (_, shapes) = kv_frame(&ctx, &mut rows, t, vec![]);
+        let handles = handle_positions(&shapes);
+        let text_left = |shapes: &[egui::epaint::ClippedShape], s: &str| {
+            let t = text_shape(shapes, s).expect(s);
+            t.pos.x + t.galley.rect.left()
+        };
+
+        // Hovering row b paints its full row rect.
+        t += 0.016;
+        let (_, shapes) = kv_frame(
+            &ctx,
+            &mut rows,
+            t,
+            vec![egui::Event::PointerMoved(handles[1])],
+        );
+        let hover_fill = with_alpha(text(), 8);
+        let row = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.fill == hover_fill => Some(r.rect),
+                _ => None,
+            })
+            .expect("hovered row fill");
+        let (row_key, row_value) = (text_left(&shapes, "b"), text_left(&shapes, "b-v"));
+
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let start = handles[0];
+        t += 0.016;
+        kv_frame(
+            &ctx,
+            &mut rows,
+            t,
+            vec![egui::Event::PointerMoved(start), press(start, true)],
+        );
+        let mut shapes = Vec::new();
+        for step in 1..=4 {
+            t += 0.016;
+            let pos = start + egui::vec2(0.0, 8.0 * step as f32);
+            shapes = kv_frame(&ctx, &mut rows, t, vec![egui::Event::PointerMoved(pos)]).1;
+        }
+        let card = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.fill == elevated() => Some(r.rect),
+                _ => None,
+            })
+            .expect("drag card");
+        assert!(
+            (card.left() - row.left()).abs() <= 0.5,
+            "{card:?} vs {row:?}"
+        );
+        assert!(
+            (card.right() - row.right()).abs() <= 0.5,
+            "{card:?} vs {row:?}"
+        );
+        assert!((card.height() - row.height()).abs() <= 0.5);
+        let card_key = text_left(&shapes, "a");
+        let card_value = text_left(&shapes, "a-v");
+        assert!(
+            (card_key - row_key).abs() <= 0.5,
+            "key {card_key} vs {row_key}"
+        );
+        assert!(
+            (card_value - row_value).abs() <= 0.5,
+            "value {card_value} vs {row_value}"
+        );
+    }
+
+    #[test]
+    fn json_tree_siblings_line_up() {
+        let ctx = egui::Context::default();
+        let value = serde_json::json!({"a": {"b": {"x": 1}, "f": 3}, "h": 1});
+        let mut shapes = Vec::new();
+        for _ in 0..2 {
+            shapes = widget_frame(&ctx, vec![], |ui| {
+                super::render_json_tree(ui, egui::Id::unique("tree"), "", &value, "", 0);
+            });
+        }
+        let left = |s: &str| text_shape(&shapes, s).expect(s).pos.x;
+        for (header, leaf) in [("a {...} (2 keys)", "h:"), ("b {...} (1 key)", "f:")] {
+            assert!(
+                (left(header) - left(leaf)).abs() <= 0.5,
+                "{header} at {} vs {leaf} at {}",
+                left(header),
+                left(leaf)
+            );
+        }
     }
 }
