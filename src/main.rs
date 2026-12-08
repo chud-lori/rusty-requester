@@ -2387,6 +2387,10 @@ impl ApiClient {
             Ok(_) => match Self::load_state(&self.storage_path) {
                 LoadOutcome::Ok(state) => {
                     self.state = *state;
+                    self.viewing_folder_id = None;
+                    self.overview_return_request_id = None;
+                    self.response_cache.clear();
+                    self.saved_request_dirty_baselines.clear();
                     if let Some(tab) = restored_active_tab(
                         &self.state.open_tabs,
                         self.state.active_tab_id.as_deref(),
@@ -2399,6 +2403,8 @@ impl ApiClient {
                         self.selected_folder_path.clear();
                         self.selected_request_id = None;
                     }
+                    let new_id = self.selected_request_id.clone();
+                    self.restore_response_for(new_id.as_deref());
                     self.confirm_restore_backup_path = None;
                     self.show_backup_modal = false;
                     // A good restore replaces whatever startup couldn't
