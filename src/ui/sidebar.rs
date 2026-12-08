@@ -398,7 +398,6 @@ impl ApiClient {
                         egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
                     )
                     .show(ui, |ui| {
-                        section_header(ui, "Collections", None);
                         if self.state.folders.is_empty() {
                             empty_state(
                                 ui,
