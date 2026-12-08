@@ -673,6 +673,8 @@ impl Default for ApiClient {
         if this.state.settings.check_updates_on_launch {
             this.update_check_rx = Some(spawn_update_check(&this.http_runtime));
         }
+        // Older saves can hold tabs whose request was deleted.
+        this.prune_stale_tabs();
         // Restore active tab — if state has a saved `active_tab_id`,
         // activate that tab now. Otherwise fall back to the first open tab.
         let active_tab =
@@ -1820,6 +1822,15 @@ impl ApiClient {
         self.response_cache.insert(request_id.to_string(), snap);
     }
 
+    /// Stash for a tab that survived a bulk close, such as a pinned active tab.
+    fn stash_if_still_open(&mut self, request_id: Option<&str>) {
+        if let Some(id) = request_id {
+            if self.state.open_tabs.iter().any(|t| t.request_id == id) {
+                self.stash_response_for(id);
+            }
+        }
+    }
+
     /// Restore live response state from `response_cache` for the given
     /// request id, or clear everything if there's no cached entry.
     fn restore_response_for(&mut self, request_id: Option<&str>) {
@@ -1961,6 +1972,7 @@ impl ApiClient {
             return;
         }
         let keep_id = self.state.open_tabs[keep_idx].request_id.clone();
+        let outgoing_id = self.selected_request_id.clone();
         // Collect tabs to drop: everything except `keep_idx` and
         // anything pinned. Pinned tabs are preserved by design.
         let to_drop_draft_ids: Vec<String> = self
@@ -1985,14 +1997,22 @@ impl ApiClient {
             .find(|t| t.request_id == keep_id)
             .cloned()
         {
+            let switched = outgoing_id.as_deref() != Some(keep_id.as_str());
+            if switched {
+                self.stash_if_still_open(outgoing_id.as_deref());
+            }
             self.selected_folder_path = keep.folder_path;
             self.selected_request_id = Some(keep.request_id);
             self.load_request_for_editing();
+            if switched {
+                self.restore_response_for(Some(&keep_id));
+            }
         }
         self.abort_in_flight_if_tab_closed();
     }
 
     fn close_all_tabs(&mut self) {
+        let outgoing_id = self.selected_request_id.clone();
         // Discard drafts whose tabs are about to close — pinned tabs
         // (and their drafts) are preserved.
         let draft_ids: Vec<String> = self
@@ -2009,9 +2029,17 @@ impl ApiClient {
         } else {
             // Activate the first remaining (pinned) tab.
             let first = self.state.open_tabs[0].clone();
+            let switched = outgoing_id.as_deref() != Some(first.request_id.as_str());
+            if switched {
+                self.stash_if_still_open(outgoing_id.as_deref());
+            }
             self.selected_folder_path = first.folder_path;
             self.selected_request_id = Some(first.request_id);
             self.load_request_for_editing();
+            if switched {
+                let new_id = self.selected_request_id.clone();
+                self.restore_response_for(new_id.as_deref());
+            }
         }
         self.abort_in_flight_if_tab_closed();
     }
@@ -2217,6 +2245,8 @@ impl ApiClient {
                     self.selected_folder_path = first.folder_path;
                     self.selected_request_id = Some(first.request_id);
                     self.load_request_for_editing();
+                    let new_id = self.selected_request_id.clone();
+                    self.restore_response_for(new_id.as_deref());
                 } else {
                     self.clear_selection();
                 }
@@ -3074,8 +3104,8 @@ impl ApiClient {
             false
         }
         if go(&mut self.state.folders, folder_id) {
-            self.save_state();
             self.prune_stale_tabs();
+            self.save_state();
         }
     }
 

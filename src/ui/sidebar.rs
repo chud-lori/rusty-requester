@@ -865,8 +865,8 @@ impl ApiClient {
                 if let Some(f) = self.get_current_folder_mut() {
                     f.requests.retain(|r| r.id != del_id);
                 }
-                self.save_state();
                 self.prune_stale_tabs();
+                self.save_state();
             }
 
             for subfolder in &folder.subfolders {
