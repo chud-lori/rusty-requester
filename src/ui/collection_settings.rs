@@ -520,7 +520,7 @@ fn framed_text_field(
         egui::TextEdit::singleline(value)
             .hint_text(hint(placeholder))
             .margin(egui::vec2(8.0, 5.0))
-            .desired_width(width.max(120.0)),
+            .desired_width(width.min(ui.available_width())),
     )
 }
 
@@ -576,4 +576,40 @@ fn status_note(ui: &mut egui::Ui, text_value: &str, color: egui::Color32) {
             .size(tokens().fs_caption)
             .color(color),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Width a path row and a text row use in a column `width` wide.
+    fn used_width(width: f32) -> f32 {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let mut used = 0.0;
+        let mut value = String::new();
+        let mut changed = false;
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                used = ui
+                    .vertical(|ui| {
+                        ui.set_max_width(width);
+                        path_field_group(ui, "Path", &mut value, "dir", &mut changed, || {});
+                        text_field_group(ui, "Name", &mut value, "name", &mut changed);
+                        ui.min_rect().width()
+                    })
+                    .inner;
+            })
+            .textures_delta
+            .clear();
+        }
+        used
+    }
+
+    #[test]
+    fn fields_stay_inside_a_narrow_column() {
+        for width in [200.0, 160.0] {
+            assert!(used_width(width) <= width, "{width}: {}", used_width(width));
+        }
+    }
 }
