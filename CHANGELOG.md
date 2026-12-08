@@ -14,7 +14,22 @@ upgrades read old files cleanly.
 ## Unreleased
 
 ### Changed
-- **Refreshed look:** Inter font, new theme colours, one shared dialog style, and restyled sidebar rows and tabs.
+- **Refreshed look.** Inter is the UI font in every theme, with new theme
+  colours, flatter surfaces and sharper text. Every dialog now shares one
+  style: the app behind dims, the title sits on the left, and there is no
+  resize grip. Sidebar rows, section headers and tabs are restyled to match.
+- **Easier to read.** Button labels, placeholders, muted text and the PUT,
+  DELETE and PATCH colours now meet 4.5:1 contrast. On the Light and
+  Postman themes, the Environments and Settings titles are readable again.
+- **Environments** has a proper empty state and no longer grows past the
+  window edge.
+- Building from source now needs Rust 1.95 or newer.
+
+### Security
+- **Update check validates the version tag.** The tag read from the
+  update metadata must look like `vX.Y.Z` before it is used, so a
+  malformed tag can no longer reach the update script.
+- **serde_json 1.0.157** fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 
 ### Fixed
 - **Deleting a collection or folder now asks first.** A "Delete '<name>'?"
