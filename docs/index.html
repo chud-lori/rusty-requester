@@ -412,6 +412,17 @@ footer p { margin: 0 0 6px; }
   .detail dt:first-of-type { border-top: 0; }
   .nav .ext { margin-left: 0; }
 }
+.promo { margin: 28px 0 8px; }
+.promo video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}
+.promo figcaption { margin-top: 8px; color: var(--muted); font-size: 0.9rem; }
 </style>
 </head>
 <body>
@@ -447,6 +458,17 @@ footer p { margin: 0 0 6px; }
 </nav>
 
 <main id="main">
+
+<section id="demo" aria-label="Video tour">
+  <div class="wrap">
+    <figure class="promo">
+      <video id="promo-video" src="./media/promo.mp4" poster="./media/promo-poster.jpg"
+             controls muted loop playsinline preload="metadata"
+             aria-label="54-second tour of Rusty Requester"></video>
+      <figcaption>A 54-second tour. Plays muted; turn on sound in the player.</figcaption>
+    </figure>
+  </div>
+</section>
 
 <section id="what">
   <div class="wrap">
@@ -1012,5 +1034,13 @@ make release</code></div>
 })();
 </script>
 
+<script>
+(function () {
+  var v = document.getElementById("promo-video");
+  if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  v.autoplay = true;
+  v.play().catch(function () {});
+})();
+</script>
 </body>
 </html>
