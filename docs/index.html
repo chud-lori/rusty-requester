@@ -608,7 +608,7 @@ make release</code></div>
     <h2>Reference</h2>
     <div class="plate"></div>
     <p class="note" style="margin-bottom: 18px;">
-      Every row below is read out of the source of v0.28.4. Filter across all six
+      Every row below is read out of the source of v0.30.3. Filter across all six
       tables at once.
     </p>
 
@@ -629,7 +629,9 @@ make release</code></div>
       <h3 id="shortcuts">Keyboard shortcuts</h3>
       <p class="def" style="max-width: var(--measure);">
         <kbd>Cmd</kbd> on macOS, <kbd>Ctrl</kbd> on Linux and Windows. One binding
-        covers both, because egui maps them to the same modifier.
+        covers both, because egui maps them to the same modifier. While a dialog
+        or palette is open, every key here except <kbd>Esc</kbd> is ignored, apart
+        from pressing an open palette's own shortcut again.
       </p>
       <div class="table-wrap">
         <table data-ref>
@@ -644,9 +646,9 @@ make release</code></div>
             <tr><td class="k"><kbd>Cmd</kbd> <kbd>K</kbd></td><td>Focus the sidebar search field.</td></tr>
             <tr><td class="k"><kbd>Cmd</kbd> <kbd>P</kbd></td><td>Request finder. Fuzzy-search requests across every collection.</td></tr>
             <tr><td class="k"><kbd>Shift</kbd> <kbd>Cmd</kbd> <kbd>P</kbd></td><td>Actions palette. Every command in the table below, by name.</td></tr>
-            <tr><td class="k"><kbd>F2</kbd></td><td>Rename the active request.</td></tr>
+            <tr><td class="k"><kbd>F2</kbd></td><td>Rename the active request in the tab bar.</td></tr>
             <tr><td class="k"><kbd>Up</kbd> <kbd>Down</kbd></td><td>Step through the sidebar request list. Only while no text field has focus and no dialog is open, so typing is never hijacked.</td></tr>
-            <tr><td class="k"><kbd>Esc</kbd></td><td>Close the open dialog, palette, or inline search bar.</td></tr>
+            <tr><td class="k"><kbd>Esc</kbd></td><td>Close the open dialog, palette, response link menu, or inline search bar. Also cancels a row drag in a key and value table, such as params or headers.</td></tr>
             <tr><td class="k"><kbd>Cmd</kbd> <kbd>,</kbd></td><td>Preferences. macOS only, through the native menu bar.</td></tr>
             <tr><td class="k"><kbd>Cmd</kbd> <kbd>O</kbd></td><td>Import a collection file. macOS only, through the native menu bar.</td></tr>
             <tr><td class="k"><kbd>Shift</kbd> <kbd>Cmd</kbd> <kbd>C</kbd></td><td>Toggle the code snippet panel. macOS only, through the native menu bar.</td></tr>
@@ -656,6 +658,7 @@ make release</code></div>
       <p class="def">
         The last three are accelerators on the macOS <code>NSMenu</code> bar, which
         Linux does not get. On Linux, reach those three through the actions palette.
+        Menu items are ignored while a dialog is open, the same as the keys.
       </p>
     </div>
 
@@ -699,7 +702,9 @@ make release</code></div>
       <h3 id="settings">Settings</h3>
       <p class="def" style="max-width: var(--measure);">
         Everything the Settings dialog exposes, with the value you get if you never
-        open it. Settings are stored per workspace in <code>data.json</code>.
+        open it. Settings are stored per workspace in <code>data.json</code>. The
+        dialog groups them under Requests, Appearance, Updates, and Data, in the
+        order below.
       </p>
       <div class="table-wrap">
         <table data-ref>
@@ -718,7 +723,7 @@ make release</code></div>
             <tr>
               <td>Proxy URL</td>
               <td class="k">empty</td>
-              <td>HTTP, HTTPS, or SOCKS5, for example <code>http://proxy:8080</code>. Empty means connect directly.</td>
+              <td>HTTP or HTTPS, for example <code>http://proxy:8080</code>. Empty means connect directly.</td>
             </tr>
             <tr>
               <td>Verify TLS certificates</td>
@@ -731,14 +736,14 @@ make release</code></div>
               <td>Dark, Light, or Postman. Method colors and status pills are retuned per theme. The dialog previews the change before you save it.</td>
             </tr>
             <tr>
-              <td>Enable Workspace Sync</td>
-              <td class="k">off</td>
-              <td>Opt-in local workflow for Git workspace import and export and OpenAPI refresh. While it is off, the app never reads or writes a Git workspace, and nothing runs in the background.</td>
-            </tr>
-            <tr>
               <td>Check for updates on launch</td>
               <td class="k">on</td>
               <td>One silent GET to the public <code>latest.json</code> per launch. Turn it off for zero outbound traffic at startup.</td>
+            </tr>
+            <tr>
+              <td>Enable Workspace Sync</td>
+              <td class="k">off</td>
+              <td>Opt-in local workflow for Git workspace import and export and OpenAPI refresh. While it is off, the app never reads or writes a Git workspace, and nothing runs in the background.</td>
             </tr>
           </tbody>
         </table>
@@ -778,12 +783,14 @@ make release</code></div>
         </table>
       </div>
       <p class="def" style="max-width: var(--measure);">
-        One plaintext JSON file holds collections, history, settings, and any token or
-        password you typed into Auth or an environment variable. The app relies on
-        your home directory's permissions to protect it. Do not commit it. A panic
-        log and the update log are written beside it. If the file is ever unreadable
-        at startup, the app sidelines it with a timestamped name rather than
-        overwriting it, and tells you where it went.
+        One plaintext JSON file holds collections, history, settings, which sidebar
+        folders are collapsed, and any token or password you typed into Auth or an
+        environment variable. The app relies on your home directory's permissions to
+        protect it. Do not commit it. A panic log is written beside it. The update log
+        goes to a <code>rusty-requester</code> folder in the system temp directory.
+        If the file is ever unreadable at startup, the app sidelines it with a
+        timestamped name rather than overwriting it, and tells you where it went. If
+        it cannot move the file, it turns saving off for that session instead.
       </p>
     </div>
 
