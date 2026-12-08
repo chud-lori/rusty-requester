@@ -10,19 +10,31 @@ use crate::widgets::*;
 use crate::ApiClient;
 use eframe::egui;
 
+/// A fixed-size, left-aligned label slot shared by `auth_header` and `auth_field_row`.
+fn auth_label_slot(ui: &mut egui::Ui, size: egui::Vec2, label: egui::RichText) {
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            ui.label(label);
+        },
+    );
+}
+
 fn auth_header(ui: &mut egui::Ui) {
     let label_w = 112.0;
     let gap = 12.0;
+    let t = tokens();
+    let caption = |s: &str| egui::RichText::new(s).size(t.fs_caption).color(t.muted);
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [label_w, 16.0],
-            egui::Label::new(egui::RichText::new("KEY").size(10.0).color(muted())),
-        );
-        ui.add_space(gap);
-        ui.add_sized(
-            [ui.available_width(), 16.0],
-            egui::Label::new(egui::RichText::new("VALUE").size(10.0).color(muted())),
-        );
+        // Mirrors the field row's frame inset, gap and text-edit inset.
+        let frame_inset = 8.0;
+        let text_inset = f32::from(text_edit_no_frame().inner_margin.left);
+        ui.add_space(frame_inset);
+        auth_label_slot(ui, egui::vec2(label_w, 16.0), caption("Key"));
+        ui.add_space(gap + text_inset);
+        ui.label(caption("Value"));
     });
     ui.add_space(2.0);
     ui.painter().line_segment(
@@ -63,9 +75,10 @@ fn auth_field_row(
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add_sized(
-                    [label_w, row_h],
-                    egui::Label::new(egui::RichText::new(label).color(muted()).size(12.0)),
+                auth_label_slot(
+                    ui,
+                    egui::vec2(label_w, row_h),
+                    egui::RichText::new(label).color(muted()).size(12.0),
                 );
                 ui.add_space(gap);
                 let width = (ui.available_width() - reserve_right).max(140.0);
@@ -89,6 +102,8 @@ fn auth_field_row(
     changed
 }
 
+const TOGGLE_W: f32 = 18.0;
+
 fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> egui::Response {
     let toggle_label = if *enabled {
         egui_phosphor::regular::CHECK
@@ -96,24 +111,29 @@ fn compact_toggle(ui: &mut egui::Ui, enabled: &mut bool, hover_text: &str) -> eg
         ""
     };
     let resp = ui
-        .add_sized(
-            [18.0, 18.0],
-            egui::Button::new(egui::RichText::new(toggle_label).size(9.5).color(text()))
-                .fill(if *enabled {
-                    with_alpha(accent(), if is_light() { 14 } else { 22 })
-                } else {
-                    egui::Color32::TRANSPARENT
-                })
-                .stroke(egui::Stroke::new(
-                    if *enabled { 1.2_f32 } else { 1.0_f32 },
-                    if *enabled {
-                        with_alpha(accent(), 165)
+        .scope(|ui| {
+            // Zero padding so the button is exactly TOGGLE_W wide; add_sized never shrinks it.
+            ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+            ui.add_sized(
+                [TOGGLE_W, TOGGLE_W],
+                egui::Button::new(egui::RichText::new(toggle_label).size(9.5).color(text()))
+                    .fill(if *enabled {
+                        with_alpha(accent(), if is_light() { 14 } else { 22 })
                     } else {
-                        border()
-                    },
-                ))
-                .corner_radius(egui::CornerRadius::same(4)),
-        )
+                        egui::Color32::TRANSPARENT
+                    })
+                    .stroke(egui::Stroke::new(
+                        if *enabled { 1.2_f32 } else { 1.0_f32 },
+                        if *enabled {
+                            with_alpha(accent(), 165)
+                        } else {
+                            border()
+                        },
+                    ))
+                    .corner_radius(egui::CornerRadius::same(4)),
+            )
+        })
+        .inner
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(hover_text);
     if resp.clicked() {
@@ -166,8 +186,7 @@ impl ApiClient {
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new("Rusty Requester")
-                                    .size(22.0)
-                                    .strong()
+                                    .font(font_semibold(tokens().fs_heading))
                                     .color(text()),
                             );
                             ui.add_space(4.0);
@@ -386,14 +405,19 @@ impl ApiClient {
                                             // sidebar's row-level rename (Enter commits,
                                             // Esc cancels, focus-loss commits).
                                             if is_renaming {
-                                                let name_left = tab_rect.left()
+                                                // Same name x as render_single_tab; the edit's text lands on it.
+                                                let name_x = tab_rect.left()
                                                     + if tab.pinned { 14.0 + 12.0 } else { 12.0 }
-                                                    + 42.0;
+                                                    + METHOD_SLOT_W;
+                                                let inset = egui::vec2(6.0, 2.0);
+                                                let text_inset = f32::from(
+                                                    text_edit_no_frame().inner_margin.left,
+                                                );
                                                 let right_reserve =
                                                     if tab.is_draft() { 40.0 } else { 28.0 };
                                                 let edit_rect = egui::Rect::from_min_max(
                                                     egui::pos2(
-                                                        name_left - 2.0,
+                                                        name_x - inset.x - text_inset,
                                                         tab_rect.top() + 4.0,
                                                     ),
                                                     egui::pos2(
@@ -412,7 +436,7 @@ impl ApiClient {
                                                     egui::Stroke::new(1.5_f32, accent()),
                                                     egui::StrokeKind::Middle,
                                                 );
-                                                let inner = edit_rect.shrink2(egui::vec2(6.0, 2.0));
+                                                let inner = edit_rect.shrink2(inset);
                                                 let edit_resp = ui.put(
                                                     inner,
                                                     egui::TextEdit::singleline(
@@ -712,37 +736,20 @@ impl ApiClient {
                     // entire duration of the tokio task; clicking
                     // Cancel calls `abort()` on the JoinHandle and
                     // drops the connection.
-                    let (label, fill, tooltip) = if self.is_loading {
-                        ("Cancel", C_RED, "Cancel the in-flight request")
+                    let (send_btn, tooltip) = if self.is_loading {
+                        (danger_button("Cancel"), "Cancel the in-flight request")
                     } else {
-                        // Brand-accent rust orange — matches "New
-                        // Collection" + active-tab underline. Was
-                        // C_PURPLE (burnt-sienna PATCH color) which
-                        // made Send look like a different family
-                        // from the rest of the primary CTAs.
-                        ("Send", accent(), "Send (⌘/Ctrl + Enter)")
+                        (primary_button("Send"), "Send (⌘/Ctrl + Enter)")
                     };
-                    let send_btn = egui::Button::new(
-                        egui::RichText::new(label)
-                            .size(13.0)
-                            .strong()
-                            .color(egui::Color32::WHITE),
-                    )
-                    .fill(fill)
-                    .min_size(egui::vec2(80.0, 28.0));
 
                     let send_click = ui
-                        .add(send_btn)
+                        .add(send_btn.min_size(egui::vec2(80.0, 28.0)))
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .on_hover_text(tooltip)
                         .clicked();
 
                     if ui
-                        .add(
-                            egui::Button::new(egui::RichText::new("</> Code").size(12.0))
-                                .fill(border())
-                                .min_size(egui::vec2(74.0, 28.0)),
-                        )
+                        .add(secondary_button("</> Code").min_size(egui::vec2(74.0, 28.0)))
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .on_hover_text("Toggle code-snippet panel")
                         .clicked()
@@ -817,30 +824,19 @@ impl ApiClient {
             format!("Tests ({})", active_extractors)
         };
 
-        ui.horizontal(|ui| {
-            tab_button(ui, &mut self.request_tab, RequestTab::Params, &params_label);
-            tab_button(
-                ui,
-                &mut self.request_tab,
-                RequestTab::Headers,
-                &headers_label,
-            );
-            tab_button(
-                ui,
-                &mut self.request_tab,
-                RequestTab::Cookies,
-                &cookies_label,
-            );
-            tab_button_with_dot(
-                ui,
-                &mut self.request_tab,
-                RequestTab::Body,
-                &body_label,
-                body_has_content,
-            );
-            tab_button(ui, &mut self.request_tab, RequestTab::Auth, &auth_label);
-            tab_button(ui, &mut self.request_tab, RequestTab::Tests, &tests_label);
-        });
+        request_tab_row(
+            ui,
+            &mut self.request_tab,
+            &[
+                (RequestTab::Params, &params_label),
+                (RequestTab::Headers, &headers_label),
+                (RequestTab::Cookies, &cookies_label),
+                (RequestTab::Body, &body_label),
+                (RequestTab::Auth, &auth_label),
+                (RequestTab::Tests, &tests_label),
+            ],
+            body_has_content,
+        );
 
         // Use whatever vertical space we've been given by the caller
         // (render_central allocates the request section with a fixed
@@ -962,12 +958,16 @@ impl ApiClient {
                 } else {
                     format!("{} bytes", self.editing_body.len())
                 };
-                ui.label(egui::RichText::new(size_label).size(11.0).color(muted()))
-                    .on_hover_text(
-                        "Size in UTF-8 bytes — exactly what goes on the wire.\n\
+                ui.label(
+                    egui::RichText::new(size_label)
+                        .size(tokens().fs_caption)
+                        .color(muted()),
+                )
+                .on_hover_text(
+                    "Size in UTF-8 bytes, exactly what goes on the wire.\n\
                      ASCII chars are 1 byte each; accented / non-Latin chars \
                      can be 2-4 bytes.",
-                    );
+                );
             });
         });
         if prettify {
@@ -999,56 +999,8 @@ impl ApiClient {
             }
         }
         ui.add_space(4.0);
-        // Two-column layout: left gutter shows one line number per
-        // logical line of the body; right column is the editor itself.
-        // Matches the snippet-panel pattern so wrapped long lines in
-        // the body stay inside the editor column instead of colliding
-        // with the gutter.
         let avail_h = (ui.available_height() - 4.0).max(80.0);
-        let line_count = self.editing_body.split('\n').count().max(1);
-        let mut body_changed = false;
-        ui.horizontal_top(|ui| {
-            let gutter_w = 34.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.set_width(gutter_w);
-                for i in 1..=line_count {
-                    ui.add_sized(
-                        [gutter_w, 17.0],
-                        egui::Label::new(
-                            egui::RichText::new(format!("{:>3}", i))
-                                .color(hint_color())
-                                .font(egui::FontId::monospace(12.5)),
-                        ),
-                    );
-                }
-            });
-            ui.add_space(4.0);
-            // Syntax highlight via the same JSON layouter the response
-            // body uses — keys blue/green, strings yellow/navy, numbers
-            // purple/orange, true/false/null pink/red. For non-JSON
-            // raw text the layouter just tokenizes quoted strings and
-            // numbers, which is a sensible fallback for most bodies.
-            let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
-                let s = s.as_str();
-                let mut job = build_json_layout_job_content_only_with_search(s, "");
-                job.wrap.max_width = wrap_width;
-                ui.fonts_mut(|f| f.layout_job(job))
-            };
-            if ui
-                .add_sized(
-                    [ui.available_width(), avail_h],
-                    egui::TextEdit::multiline(&mut self.editing_body)
-                        .frame(text_edit_no_frame())
-                        .hint_text(hint("Request body (JSON, text, ...)"))
-                        .font(egui::TextStyle::Monospace)
-                        .layouter(&mut layouter),
-                )
-                .changed()
-            {
-                body_changed = true;
-            }
-        });
+        let body_changed = body_editor_with_gutter(ui, &mut self.editing_body, avail_h);
         if body_changed {
             let body = self.editing_body.clone();
             self.update_current_request(|r| r.body = body);
@@ -1062,7 +1014,7 @@ impl ApiClient {
             } else {
                 "x-www-form-urlencoded fields"
             })
-            .size(11.0)
+            .size(tokens().fs_caption)
             .color(muted()),
         );
         ui.add_space(4.0);
@@ -1089,7 +1041,7 @@ impl ApiClient {
     fn render_body_graphql(&mut self, ui: &mut egui::Ui) {
         ui.label(
             egui::RichText::new("Sent as JSON `{ query, variables }` with application/json.")
-                .size(11.0)
+                .size(tokens().fs_caption)
                 .color(muted()),
         );
         ui.add_space(4.0);
@@ -1100,7 +1052,7 @@ impl ApiClient {
 
         ui.label(
             egui::RichText::new("Query")
-                .size(11.0)
+                .size(tokens().fs_caption)
                 .strong()
                 .color(text()),
         );
@@ -1121,7 +1073,7 @@ impl ApiClient {
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new("Variables (JSON)")
-                .size(11.0)
+                .size(tokens().fs_caption)
                 .strong()
                 .color(text()),
         );
@@ -1148,7 +1100,7 @@ impl ApiClient {
     fn render_cookies_tab(&mut self, ui: &mut egui::Ui) {
         ui.label(
             egui::RichText::new("Cookies are merged into a Cookie header on send.")
-                .size(11.0)
+                .size(tokens().fs_caption)
                 .color(muted()),
         );
         ui.add_space(4.0);
@@ -1162,7 +1114,7 @@ impl ApiClient {
     fn render_auth_tab(&mut self, ui: &mut egui::Ui) {
         let mut kind = AuthKind::from(&self.editing_auth);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Type").color(accent()));
+            ui.label(egui::RichText::new("Type").color(muted()));
             egui::ComboBox::from_id_salt("auth_kind")
                 .selected_text(match kind {
                     AuthKind::None => "No Auth",
@@ -1250,7 +1202,7 @@ impl ApiClient {
                     ui.add_space(8.0);
                     ui.label(
                         egui::RichText::new("Decoded JWT")
-                            .size(11.0)
+                            .size(tokens().fs_caption)
                             .strong()
                             .color(muted()),
                     );
@@ -1285,9 +1237,9 @@ impl ApiClient {
                     });
                     ui.label(
                         egui::RichText::new(
-                            "Signature is not verified — we just base64-decode the header and payload.",
+                            "Signature is not verified. The header and payload are only base64-decoded.",
                         )
-                        .size(10.5)
+                        .size(tokens().fs_caption)
                         .color(muted()),
                     );
                 }
@@ -1386,18 +1338,21 @@ impl ApiClient {
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0);
                 let (status_text, status_color) = if s.access_token.is_empty() {
-                    ("No token yet — click Get New Token", muted())
+                    ("No token yet. Click Get New Token.", muted())
                 } else if let Some(exp) = s.expires_at {
                     let secs_left = exp - now;
                     if secs_left <= 0 {
-                        ("Access token expired — click Get New Token", C_RED)
+                        (
+                            "Access token expired. Click Get New Token.",
+                            tokens().danger,
+                        )
                     } else if secs_left < 60 {
-                        ("Access token expires in <1 min", C_ORANGE)
+                        ("Access token expires in <1 min", tokens().warning)
                     } else {
-                        ("Access token valid", C_GREEN)
+                        ("Access token valid", tokens().success)
                     }
                 } else {
-                    ("Access token stored (no expiry info)", C_GREEN)
+                    ("Access token stored (no expiry info)", tokens().success)
                 };
                 // Collect intents from the closures (can't call
                 // `self.start_oauth_flow()` while `s` holds a mutable
@@ -1415,13 +1370,7 @@ impl ApiClient {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let btn_text = if busy { "Waiting…" } else { "Get New Token" };
-                        let btn = egui::Button::new(
-                            egui::RichText::new(btn_text)
-                                .color(egui::Color32::WHITE)
-                                .strong(),
-                        )
-                        .fill(accent())
-                        .min_size(egui::vec2(140.0, 28.0));
+                        let btn = primary_button(btn_text).min_size(egui::vec2(140.0, 28.0));
                         let resp = ui.add_enabled(!busy, btn);
                         if resp.clicked() {
                             start_flow = true;
@@ -1439,7 +1388,11 @@ impl ApiClient {
                 }
                 if let Some(msg) = flow_status {
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(msg).color(muted()).size(11.0));
+                    ui.label(
+                        egui::RichText::new(msg)
+                            .color(muted())
+                            .size(tokens().fs_caption),
+                    );
                 }
                 // `start_flow` is handled after the match ends (below)
                 // so we don't hold `&mut self.editing_auth` across the
@@ -1452,7 +1405,7 @@ impl ApiClient {
                     ui.add_space(6.0);
                     ui.label(
                         egui::RichText::new("Access token (stored in data.json)")
-                            .size(10.5)
+                            .size(tokens().fs_caption)
                             .color(muted()),
                     );
                     // Masked preview — show first + last 8 chars.
@@ -1480,8 +1433,8 @@ impl ApiClient {
     /// Next request can reference it with `{{name}}`.
     fn render_tests_tab(&mut self, ui: &mut egui::Ui) {
         ui.label(
-            egui::RichText::new("EXTRACTORS")
-                .size(10.5)
+            egui::RichText::new("Extractors")
+                .size(tokens().fs_caption)
                 .strong()
                 .color(muted()),
         );
@@ -1496,7 +1449,7 @@ impl ApiClient {
             egui::RichText::new(
                 "Body path: dot + bracket syntax, e.g. `data.token` or `items[0].id`.",
             )
-            .size(11.0)
+            .size(tokens().fs_caption)
             .color(muted()),
         );
         ui.add_space(8.0);
@@ -1516,115 +1469,7 @@ impl ApiClient {
             });
         }
 
-        let avail = ui.available_width();
-        let cb_w = 22.0;
-        let var_w = 180.0;
-        let src_w = 110.0;
-        let del_w = 22.0;
-        let pad = 6.0;
-        let expr_w = (avail - cb_w - var_w - src_w - del_w - pad * 4.0).max(180.0);
-        let row_h = 24.0;
-
-        ui.horizontal(|ui| {
-            ui.add_space(cb_w + pad);
-            ui.label(egui::RichText::new("VARIABLE").size(10.0).color(muted()));
-            ui.add_space(var_w - 46.0);
-            ui.label(egui::RichText::new("SOURCE").size(10.0).color(muted()));
-            ui.add_space(src_w - 36.0);
-            ui.label(egui::RichText::new("EXPRESSION").size(10.0).color(muted()));
-        });
-        ui.add_space(2.0);
-        ui.separator();
-        ui.add_space(4.0);
-
-        let mut changed = false;
-        let mut to_remove: Option<usize> = None;
-        let row_count = self.editing_extractors.len();
-        let id_salt = egui::Id::unique("extractors_table");
-        for (i, ex) in self.editing_extractors.iter_mut().enumerate() {
-            let is_ghost = i == row_count - 1 && ex.variable.is_empty() && ex.expression.is_empty();
-            ui.horizontal(|ui| {
-                if is_ghost {
-                    ui.add_space(cb_w);
-                } else {
-                    let before = ex.enabled;
-                    compact_toggle(ui, &mut ex.enabled, "Toggle extractor");
-                    if ex.enabled != before {
-                        changed = true;
-                    }
-                }
-                ui.add_space(pad);
-
-                let color = if ex.enabled { text() } else { muted() };
-                if ui
-                    .add_sized(
-                        [var_w, row_h],
-                        egui::TextEdit::singleline(&mut ex.variable)
-                            .id(id_salt.with((i, "var")))
-                            .hint_text(if is_ghost { "var_name" } else { "" })
-                            .text_color(color)
-                            .frame(text_edit_no_frame()),
-                    )
-                    .changed()
-                {
-                    changed = true;
-                }
-                ui.add_space(pad);
-
-                egui::ComboBox::from_id_salt(id_salt.with((i, "src")))
-                    .selected_text(ex.source.label())
-                    .width(src_w)
-                    .show_ui(ui, |ui| {
-                        for s in [
-                            ExtractorSource::Body,
-                            ExtractorSource::Header,
-                            ExtractorSource::Status,
-                        ] {
-                            if ui.selectable_label(ex.source == s, s.label()).clicked()
-                                && ex.source != s
-                            {
-                                ex.source = s;
-                                changed = true;
-                            }
-                        }
-                    });
-                ui.add_space(pad);
-
-                let hint = match ex.source {
-                    ExtractorSource::Body => "data.token",
-                    ExtractorSource::Header => "X-Request-Id",
-                    ExtractorSource::Status => "(ignored)",
-                };
-                let expr_enabled = !matches!(ex.source, ExtractorSource::Status);
-                if ui
-                    .add_sized(
-                        [expr_w, row_h],
-                        egui::TextEdit::singleline(&mut ex.expression)
-                            .id(id_salt.with((i, "expr")))
-                            .hint_text(if expr_enabled && is_ghost { hint } else { "" })
-                            .interactive(expr_enabled)
-                            .text_color(color)
-                            .frame(text_edit_no_frame()),
-                    )
-                    .changed()
-                {
-                    changed = true;
-                }
-
-                ui.add_space(pad);
-                if is_ghost {
-                    ui.add_space(del_w);
-                } else if close_x_button(ui, "Remove extractor").clicked() {
-                    to_remove = Some(i);
-                }
-            });
-            ui.add_space(2.0);
-        }
-
-        if let Some(i) = to_remove {
-            self.editing_extractors.remove(i);
-            changed = true;
-        }
+        let changed = extractors_table(ui, &mut self.editing_extractors);
         if changed {
             let ext = self.editing_extractors.clone();
             self.update_current_request(|r| r.extractors = ext);
@@ -1634,11 +1479,11 @@ impl ApiClient {
             ui.add_space(10.0);
             ui.label(
                 egui::RichText::new(
-                    "No active environment — extracted values will be discarded. \
+                    "No active environment, so extracted values will be discarded. \
                      Pick or create an environment from the sidebar.",
                 )
                 .size(11.5)
-                .color(C_ORANGE),
+                .color(tokens().warning),
             );
         }
 
@@ -1654,8 +1499,8 @@ impl ApiClient {
     /// grey = not yet run).
     fn render_assertions_section(&mut self, ui: &mut egui::Ui) {
         ui.label(
-            egui::RichText::new("ASSERTIONS")
-                .size(10.5)
+            egui::RichText::new("Assertions")
+                .size(tokens().fs_caption)
                 .strong()
                 .color(muted()),
         );
@@ -1694,184 +1539,11 @@ impl ApiClient {
                 .truncate(self.editing_assertions.len());
         }
 
-        let avail = ui.available_width();
-        let dot_w = 14.0;
-        let cb_w = 22.0;
-        let src_w = 90.0;
-        let expr_w = 160.0;
-        let op_w = 110.0;
-        let del_w = 22.0;
-        let pad = 6.0;
-        let right_margin = 12.0;
-        let usable = avail - right_margin;
-        let exp_w = (usable - dot_w - cb_w - src_w - expr_w - op_w - del_w - pad * 6.0).max(120.0);
-        let row_h = 24.0;
-
-        ui.horizontal(|ui| {
-            ui.add_space(dot_w + cb_w + pad * 2.0);
-            ui.label(egui::RichText::new("SOURCE").size(10.0).color(muted()));
-            ui.add_space(src_w - 36.0);
-            ui.label(egui::RichText::new("EXPRESSION").size(10.0).color(muted()));
-            ui.add_space(expr_w - 60.0);
-            ui.label(egui::RichText::new("OP").size(10.0).color(muted()));
-            ui.add_space(op_w - 6.0);
-            ui.label(egui::RichText::new("EXPECTED").size(10.0).color(muted()));
-        });
-        ui.add_space(2.0);
-        ui.separator();
-        ui.add_space(4.0);
-
-        let mut changed = false;
-        let mut to_remove: Option<usize> = None;
-        let row_count = self.editing_assertions.len();
-        let id_salt = egui::Id::unique("assertions_table");
-
-        for (i, asr) in self.editing_assertions.iter_mut().enumerate() {
-            let is_ghost =
-                i == row_count - 1 && asr.expression.is_empty() && asr.expected.is_empty();
-            let result = self.assertion_results.get(i).cloned().flatten();
-            ui.horizontal(|ui| {
-                // Result dot
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(dot_w, row_h), egui::Sense::hover());
-                if !is_ghost && asr.enabled {
-                    let color = match &result {
-                        Some(AssertionResult::Pass) => success_green(),
-                        Some(AssertionResult::Fail(_)) => danger_red(),
-                        Some(AssertionResult::Error(_)) => C_ORANGE,
-                        None => border(),
-                    };
-                    ui.painter().circle_filled(rect.center(), 4.0, color);
-                    if let Some(r) = &result {
-                        let tip = match r {
-                            AssertionResult::Pass => "Passed".to_string(),
-                            AssertionResult::Fail(why) => format!("Failed — {}", why),
-                            AssertionResult::Error(why) => format!("Error — {}", why),
-                        };
-                        ui.interact(rect, id_salt.with((i, "dot")), egui::Sense::hover())
-                            .on_hover_text(tip);
-                    }
-                }
-
-                ui.add_space(pad);
-                if is_ghost {
-                    ui.add_space(cb_w);
-                } else {
-                    let before = asr.enabled;
-                    compact_toggle(ui, &mut asr.enabled, "Toggle assertion");
-                    if asr.enabled != before {
-                        changed = true;
-                    }
-                }
-                ui.add_space(pad);
-
-                let color = if asr.enabled { text() } else { muted() };
-
-                // Source picker
-                egui::ComboBox::from_id_salt(id_salt.with((i, "src")))
-                    .selected_text(asr.source.label())
-                    .width(src_w)
-                    .show_ui(ui, |ui| {
-                        for s in [
-                            AssertionSource::Status,
-                            AssertionSource::Header,
-                            AssertionSource::Body,
-                        ] {
-                            if ui.selectable_label(asr.source == s, s.label()).clicked()
-                                && asr.source != s
-                            {
-                                asr.source = s;
-                                changed = true;
-                            }
-                        }
-                    });
-                ui.add_space(pad);
-
-                let expr_enabled = !matches!(asr.source, AssertionSource::Status);
-                let expr_hint = match asr.source {
-                    AssertionSource::Body => "data.token",
-                    AssertionSource::Header => "X-Request-Id",
-                    AssertionSource::Status => "—",
-                };
-                if ui
-                    .add_sized(
-                        [expr_w, row_h],
-                        egui::TextEdit::singleline(&mut asr.expression)
-                            .id(id_salt.with((i, "expr")))
-                            .hint_text(if expr_enabled && is_ghost {
-                                expr_hint
-                            } else {
-                                ""
-                            })
-                            .interactive(expr_enabled)
-                            .text_color(color)
-                            .frame(text_edit_no_frame()),
-                    )
-                    .changed()
-                {
-                    changed = true;
-                }
-                ui.add_space(pad);
-
-                // Operator picker
-                egui::ComboBox::from_id_salt(id_salt.with((i, "op")))
-                    .selected_text(asr.op.label())
-                    .width(op_w)
-                    .show_ui(ui, |ui| {
-                        for op in [
-                            AssertionOp::Equals,
-                            AssertionOp::NotEquals,
-                            AssertionOp::Contains,
-                            AssertionOp::Matches,
-                            AssertionOp::Exists,
-                            AssertionOp::GreaterThan,
-                            AssertionOp::LessThan,
-                        ] {
-                            if ui.selectable_label(asr.op == op, op.label()).clicked()
-                                && asr.op != op
-                            {
-                                asr.op = op;
-                                changed = true;
-                            }
-                        }
-                    });
-                ui.add_space(pad);
-
-                let expected_enabled = asr.op.takes_expected();
-                if ui
-                    .add_sized(
-                        [exp_w, row_h],
-                        egui::TextEdit::singleline(&mut asr.expected)
-                            .id(id_salt.with((i, "expected")))
-                            .hint_text(if expected_enabled && is_ghost {
-                                "expected value"
-                            } else {
-                                ""
-                            })
-                            .interactive(expected_enabled)
-                            .text_color(color)
-                            .frame(text_edit_no_frame()),
-                    )
-                    .changed()
-                {
-                    changed = true;
-                }
-
-                ui.add_space(pad);
-                if is_ghost {
-                    ui.add_space(del_w);
-                } else if close_x_button(ui, "Remove assertion").clicked() {
-                    to_remove = Some(i);
-                }
-            });
-            ui.add_space(2.0);
-        }
-
-        if let Some(i) = to_remove {
-            self.editing_assertions.remove(i);
-            self.assertion_results.remove(i);
-            changed = true;
-        }
+        let changed = assertions_table(
+            ui,
+            &mut self.editing_assertions,
+            &mut self.assertion_results,
+        );
         if changed {
             let asrt = self.editing_assertions.clone();
             self.update_current_request(|r| r.assertions = asrt);
@@ -1911,21 +1583,9 @@ impl ApiClient {
                     .id_salt(("overview_scroll", folder_snapshot.id.clone()))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        // Title
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    egui::RichText::new(&folder_snapshot.name)
-                                        .font(font_semibold(tokens().fs_heading))
-                                        .color(text()),
-                                );
-                            });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                                if close_x_button(ui, "Close collection overview").clicked() {
-                                    self.close_folder_overview();
-                                }
-                            });
-                        });
+                        if overview_title_row(ui, &folder_snapshot.name) {
+                            self.close_folder_overview();
+                        }
                         ui.add_space(6.0);
 
                         // Stats line — "N requests · M subfolders"
@@ -2001,6 +1661,29 @@ impl ApiClient {
     }
 }
 
+/// The overview title, truncated before the close X; returns true when X is clicked.
+fn overview_title_row(ui: &mut egui::Ui, name: &str) -> bool {
+    ui.horizontal_top(|ui| {
+        let close_w = 20.0;
+        let title_w = (ui.available_width() - close_w - ui.spacing().item_spacing.x).max(0.0);
+        ui.allocate_ui(egui::vec2(title_w, 0.0), |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(name)
+                        .font(font_semibold(tokens().fs_heading))
+                        .color(text()),
+                )
+                .truncate(),
+            );
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            close_x_button(ui, "Close collection overview").clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
 /// Rows for the overview's request list; returns the index of the clicked row.
 fn overview_request_rows(ui: &mut egui::Ui, requests: &[Request]) -> Option<usize> {
     section_header(ui, "Requests", None);
@@ -2018,6 +1701,388 @@ fn overview_request_rows(ui: &mut egui::Ui, requests: &[Request]) -> Option<usiz
         }
     }
     clicked
+}
+
+/// Reserves the header strip above a table; `paint_table_headers` fills it once the first row is laid out.
+fn table_header_strip(ui: &mut egui::Ui) -> egui::Rect {
+    let (strip, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::hover());
+    ui.add_space(2.0);
+    ui.separator();
+    ui.add_space(4.0);
+    strip
+}
+
+fn paint_table_headers(ui: &egui::Ui, strip: egui::Rect, columns: &[(f32, &str)]) {
+    let t = tokens();
+    for &(x, label) in columns {
+        ui.painter().text(
+            egui::pos2(x, strip.center().y),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(t.fs_caption),
+            t.muted,
+        );
+    }
+}
+
+/// Extractor rows sized to the available width; returns true on any edit.
+fn extractors_table(ui: &mut egui::Ui, rows: &mut Vec<ResponseExtractor>) -> bool {
+    let pad = 6.0;
+    let gap = pad + ui.spacing().item_spacing.x;
+    let src_w = 110.0;
+    let del_w = 20.0;
+    let right_margin = 12.0;
+    let rest =
+        (ui.available_width() - right_margin - TOGGLE_W - src_w - del_w - gap * 4.0).max(0.0);
+    let var_w = (rest / 2.0).min(180.0);
+    let expr_w = rest - var_w;
+    let row_h = 24.0;
+    let text_inset = f32::from(text_edit_no_frame().inner_margin.left);
+    let combo_inset = ui.spacing().button_padding.x;
+
+    let strip = table_header_strip(ui);
+    let mut columns = Vec::new();
+    let mut changed = false;
+    let mut to_remove: Option<usize> = None;
+    let row_count = rows.len();
+    let id_salt = egui::Id::unique("extractors_table");
+    for (i, ex) in rows.iter_mut().enumerate() {
+        let is_ghost = i == row_count - 1 && ex.variable.is_empty() && ex.expression.is_empty();
+        ui.horizontal(|ui| {
+            if is_ghost {
+                ui.allocate_exact_size(egui::vec2(TOGGLE_W, TOGGLE_W), egui::Sense::hover());
+            } else {
+                let before = ex.enabled;
+                compact_toggle(ui, &mut ex.enabled, "Toggle extractor");
+                if ex.enabled != before {
+                    changed = true;
+                }
+            }
+            ui.add_space(pad);
+
+            let color = if ex.enabled { text() } else { muted() };
+            let var = ui.add_sized(
+                [var_w, row_h],
+                egui::TextEdit::singleline(&mut ex.variable)
+                    .id(id_salt.with((i, "var")))
+                    .hint_text(if is_ghost { "var_name" } else { "" })
+                    .text_color(color)
+                    .frame(text_edit_no_frame()),
+            );
+            changed |= var.changed();
+            ui.add_space(pad);
+
+            let src = egui::ComboBox::from_id_salt(id_salt.with((i, "src")))
+                .selected_text(ex.source.label())
+                .width(src_w)
+                .show_ui(ui, |ui| {
+                    for s in [
+                        ExtractorSource::Body,
+                        ExtractorSource::Header,
+                        ExtractorSource::Status,
+                    ] {
+                        if ui.selectable_label(ex.source == s, s.label()).clicked()
+                            && ex.source != s
+                        {
+                            ex.source = s;
+                            changed = true;
+                        }
+                    }
+                })
+                .response;
+            ui.add_space(pad);
+
+            let hint = match ex.source {
+                ExtractorSource::Body => "data.token",
+                ExtractorSource::Header => "X-Request-Id",
+                ExtractorSource::Status => "(ignored)",
+            };
+            let expr_enabled = !matches!(ex.source, ExtractorSource::Status);
+            let expr = ui.add_sized(
+                [expr_w, row_h],
+                egui::TextEdit::singleline(&mut ex.expression)
+                    .id(id_salt.with((i, "expr")))
+                    .hint_text(if expr_enabled && is_ghost { hint } else { "" })
+                    .interactive(expr_enabled)
+                    .text_color(color)
+                    .frame(text_edit_no_frame()),
+            );
+            changed |= expr.changed();
+
+            ui.add_space(pad);
+            if is_ghost {
+                ui.allocate_exact_size(egui::vec2(del_w, del_w), egui::Sense::hover());
+            } else if close_x_button(ui, "Remove extractor").clicked() {
+                to_remove = Some(i);
+            }
+            if i == 0 {
+                columns = vec![
+                    (var.rect.left() + text_inset, "Variable"),
+                    (src.rect.left() + combo_inset, "Source"),
+                    (expr.rect.left() + text_inset, "Expression"),
+                ];
+            }
+        });
+        ui.add_space(2.0);
+    }
+    paint_table_headers(ui, strip, &columns);
+
+    if let Some(i) = to_remove {
+        rows.remove(i);
+        changed = true;
+    }
+    changed
+}
+
+/// Assertion rows sized to the available width; `results` is kept index-aligned with `rows`.
+fn assertions_table(
+    ui: &mut egui::Ui,
+    rows: &mut Vec<ResponseAssertion>,
+    results: &mut Vec<Option<AssertionResult>>,
+) -> bool {
+    let dot_w = 14.0;
+    let pad = 6.0;
+    let gap = pad + ui.spacing().item_spacing.x;
+    let src_w = 90.0;
+    // Wide enough for "matches /re/" at the largest button font; a wider label would grow the combo.
+    let op_w = 120.0;
+    let del_w = 20.0;
+    let right_margin = 12.0;
+    let rest =
+        (ui.available_width() - right_margin - dot_w - TOGGLE_W - src_w - op_w - del_w - gap * 6.0)
+            .max(0.0);
+    let expr_w = (rest / 2.0).min(160.0);
+    let exp_w = rest - expr_w;
+    let row_h = 24.0;
+    let text_inset = f32::from(text_edit_no_frame().inner_margin.left);
+    let combo_inset = ui.spacing().button_padding.x;
+
+    let strip = table_header_strip(ui);
+    let mut columns = Vec::new();
+    let mut changed = false;
+    let mut to_remove: Option<usize> = None;
+    let row_count = rows.len();
+    let id_salt = egui::Id::unique("assertions_table");
+
+    for (i, asr) in rows.iter_mut().enumerate() {
+        let is_ghost = i == row_count - 1 && asr.expression.is_empty() && asr.expected.is_empty();
+        let result = results.get(i).cloned().flatten();
+        ui.horizontal(|ui| {
+            // Result dot
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(dot_w, row_h), egui::Sense::hover());
+            if !is_ghost && asr.enabled {
+                let color = match &result {
+                    Some(AssertionResult::Pass) => success_green(),
+                    Some(AssertionResult::Fail(_)) => danger_red(),
+                    Some(AssertionResult::Error(_)) => warning(),
+                    None => border(),
+                };
+                ui.painter().circle_filled(rect.center(), 4.0, color);
+                if let Some(r) = &result {
+                    let tip = match r {
+                        AssertionResult::Pass => "Passed".to_string(),
+                        AssertionResult::Fail(why) => format!("Failed: {}", why),
+                        AssertionResult::Error(why) => format!("Error: {}", why),
+                    };
+                    ui.interact(rect, id_salt.with((i, "dot")), egui::Sense::hover())
+                        .on_hover_text(tip);
+                }
+            }
+
+            ui.add_space(pad);
+            if is_ghost {
+                ui.allocate_exact_size(egui::vec2(TOGGLE_W, TOGGLE_W), egui::Sense::hover());
+            } else {
+                let before = asr.enabled;
+                compact_toggle(ui, &mut asr.enabled, "Toggle assertion");
+                if asr.enabled != before {
+                    changed = true;
+                }
+            }
+            ui.add_space(pad);
+
+            let color = if asr.enabled { text() } else { muted() };
+
+            // Source picker
+            let src = egui::ComboBox::from_id_salt(id_salt.with((i, "src")))
+                .selected_text(asr.source.label())
+                .width(src_w)
+                .show_ui(ui, |ui| {
+                    for s in [
+                        AssertionSource::Status,
+                        AssertionSource::Header,
+                        AssertionSource::Body,
+                    ] {
+                        if ui.selectable_label(asr.source == s, s.label()).clicked()
+                            && asr.source != s
+                        {
+                            asr.source = s;
+                            changed = true;
+                        }
+                    }
+                })
+                .response;
+            ui.add_space(pad);
+
+            let expr_enabled = !matches!(asr.source, AssertionSource::Status);
+            let expr_hint = match asr.source {
+                AssertionSource::Body => "data.token",
+                AssertionSource::Header => "X-Request-Id",
+                AssertionSource::Status => "",
+            };
+            let expr = ui.add_sized(
+                [expr_w, row_h],
+                egui::TextEdit::singleline(&mut asr.expression)
+                    .id(id_salt.with((i, "expr")))
+                    .hint_text(if expr_enabled && is_ghost {
+                        expr_hint
+                    } else {
+                        ""
+                    })
+                    .interactive(expr_enabled)
+                    .text_color(color)
+                    .frame(text_edit_no_frame()),
+            );
+            changed |= expr.changed();
+            ui.add_space(pad);
+
+            // Operator picker
+            let op = egui::ComboBox::from_id_salt(id_salt.with((i, "op")))
+                .selected_text(asr.op.label())
+                .width(op_w)
+                .show_ui(ui, |ui| {
+                    for op in [
+                        AssertionOp::Equals,
+                        AssertionOp::NotEquals,
+                        AssertionOp::Contains,
+                        AssertionOp::Matches,
+                        AssertionOp::Exists,
+                        AssertionOp::GreaterThan,
+                        AssertionOp::LessThan,
+                    ] {
+                        if ui.selectable_label(asr.op == op, op.label()).clicked() && asr.op != op {
+                            asr.op = op;
+                            changed = true;
+                        }
+                    }
+                })
+                .response;
+            ui.add_space(pad);
+
+            let expected_enabled = asr.op.takes_expected();
+            let expected = ui.add_sized(
+                [exp_w, row_h],
+                egui::TextEdit::singleline(&mut asr.expected)
+                    .id(id_salt.with((i, "expected")))
+                    .hint_text(if expected_enabled && is_ghost {
+                        "expected value"
+                    } else {
+                        ""
+                    })
+                    .interactive(expected_enabled)
+                    .text_color(color)
+                    .frame(text_edit_no_frame()),
+            );
+            changed |= expected.changed();
+
+            ui.add_space(pad);
+            if is_ghost {
+                ui.allocate_exact_size(egui::vec2(del_w, del_w), egui::Sense::hover());
+            } else if close_x_button(ui, "Remove assertion").clicked() {
+                to_remove = Some(i);
+            }
+            if i == 0 {
+                columns = vec![
+                    (src.rect.left() + combo_inset, "Source"),
+                    (expr.rect.left() + text_inset, "Expression"),
+                    (op.rect.left() + combo_inset, "Operator"),
+                    (expected.rect.left() + text_inset, "Expected"),
+                ];
+            }
+        });
+        ui.add_space(2.0);
+    }
+    paint_table_headers(ui, strip, &columns);
+
+    if let Some(i) = to_remove {
+        rows.remove(i);
+        results.remove(i);
+        changed = true;
+    }
+    changed
+}
+
+/// Raw body editor with a line-number gutter; returns true when the body changed.
+fn body_editor_with_gutter(ui: &mut egui::Ui, body: &mut String, height: f32) -> bool {
+    ui.horizontal_top(|ui| {
+        let gutter_w = 34.0;
+        let (gutter, _) =
+            ui.allocate_exact_size(egui::vec2(gutter_w, height), egui::Sense::hover());
+        ui.add_space(4.0);
+        // Syntax highlight via the same JSON layouter the response
+        // body uses. For non-JSON raw text the layouter just tokenizes
+        // quoted strings and numbers, a sensible fallback for most bodies.
+        let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap_width: f32| {
+            let s = s.as_str();
+            let mut job = build_json_layout_job_content_only_with_search(s, "");
+            job.wrap.max_width = wrap_width;
+            ui.fonts_mut(|f| f.layout_job(job))
+        };
+        let size = egui::vec2(ui.available_width(), height);
+        let layout = egui::Layout::centered_and_justified(ui.layout().main_dir());
+        let output = ui
+            .allocate_ui_with_layout(size, layout, |ui| {
+                egui::TextEdit::multiline(body)
+                    .frame(text_edit_no_frame())
+                    .hint_text(hint("Request body (JSON, text, ...)"))
+                    .font(egui::TextStyle::Monospace)
+                    .layouter(&mut layouter)
+                    .show(ui)
+            })
+            .inner;
+        // Numbers sit on the galley's rows, so they track the real line pitch and wrapped lines.
+        let font = egui::FontId::monospace(12.5);
+        let painter = ui.painter();
+        let mut line = 1;
+        let mut starts_line = true;
+        for row in &output.galley.rows {
+            if starts_line {
+                painter.text(
+                    egui::pos2(gutter.center().x, output.galley_pos.y + row.pos.y),
+                    egui::Align2::CENTER_TOP,
+                    format!("{:>3}", line),
+                    font.clone(),
+                    hint_color(),
+                );
+                line += 1;
+            }
+            starts_line = row.ends_with_newline;
+        }
+        output.response.changed()
+    })
+    .inner
+}
+
+/// The request-editor tab strip; scrolls sideways instead of widening the editor.
+fn request_tab_row(
+    ui: &mut egui::Ui,
+    current: &mut RequestTab,
+    tabs: &[(RequestTab, &str)],
+    body_has_content: bool,
+) {
+    egui::ScrollArea::horizontal()
+        .id_salt("request_tabs_scroll")
+        .auto_shrink([false, true])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for &(tab, label) in tabs {
+                    let dot = tab == RequestTab::Body && body_has_content;
+                    tab_button_with_dot(ui, current, tab, label, dot);
+                }
+            });
+        });
 }
 
 /// A tab looks active only while its request is the one on screen.
@@ -2096,8 +2161,11 @@ fn try_decode_jwt(token: &str) -> Option<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{overview_request_rows, tab_is_active};
-    use crate::model::Request;
+    use super::{
+        assertions_table, body_editor_with_gutter, extractors_table, overview_request_rows,
+        overview_title_row, request_tab_row, tab_is_active,
+    };
+    use crate::model::*;
     use eframe::egui;
 
     #[test]
@@ -2190,5 +2258,228 @@ mod tests {
         overview_frame(&ctx, &requests, vec![click(true)]);
         let (clicked, _) = overview_frame(&ctx, &requests, vec![click(false)]);
         assert_eq!(clicked, Some(1));
+    }
+
+    /// Runs `f` in a child ui of `width`; returns the child's left edge, its used rect, and the shapes.
+    fn in_width(
+        ctx: &egui::Context,
+        width: f32,
+        mut f: impl FnMut(&mut egui::Ui),
+    ) -> (f32, egui::Rect, Vec<egui::epaint::ClippedShape>) {
+        // The app's spacing and button padding; egui's defaults hide the toggle overflow.
+        crate::theme::apply_style(ctx, Theme::Dark);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1600.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let mut left = 0.0;
+        let mut used = egui::Rect::NOTHING;
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                left = ui.cursor().left();
+                used = ui
+                    .allocate_ui(egui::vec2(width, 800.0), |ui| {
+                        f(ui);
+                        ui.min_rect()
+                    })
+                    .inner;
+            });
+        });
+        out.textures_delta.clear();
+        (left, used, out.shapes)
+    }
+
+    /// Left ink edge of every text shape reading `s`, top to bottom.
+    fn ink_lefts(shapes: &[egui::epaint::ClippedShape], s: &str) -> Vec<f32> {
+        let mut found: Vec<(f32, f32)> = shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.job.text == s => {
+                    Some((t.pos.y, t.pos.x + t.galley.rect.left()))
+                }
+                _ => None,
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found.into_iter().map(|(_, x)| x).collect()
+    }
+
+    fn assert_near(a: f32, b: f32, what: &str) {
+        assert!((a - b).abs() <= 1.0, "{what}: {a} vs {b}");
+    }
+
+    #[test]
+    fn request_tab_row_never_widens_its_parent() {
+        let ctx = egui::Context::default();
+        let mut current = RequestTab::Params;
+        let tabs = [
+            (RequestTab::Params, "Params (3)"),
+            (RequestTab::Headers, "Headers (12)"),
+            (RequestTab::Cookies, "Cookies (2)"),
+            (RequestTab::Body, "Body"),
+            (RequestTab::Auth, "Auth (OAuth 2.0)"),
+            (RequestTab::Tests, "Tests (4)"),
+        ];
+        for width in [400.0, 554.0] {
+            let (left, used, _) = in_width(&ctx, width, |ui| {
+                request_tab_row(ui, &mut current, &tabs, true);
+            });
+            assert!(
+                used.right() <= left + width + 0.5,
+                "width {width}: row used {}",
+                used.width()
+            );
+        }
+    }
+
+    fn extractor(variable: &str, expression: &str) -> ResponseExtractor {
+        ResponseExtractor {
+            enabled: true,
+            variable: variable.into(),
+            source: ExtractorSource::Body,
+            expression: expression.into(),
+        }
+    }
+
+    #[test]
+    fn extractors_table_fits_and_headers_sit_on_the_columns() {
+        for width in [520.0, 554.0, 900.0] {
+            let ctx = egui::Context::default();
+            let mut rows = vec![extractor("v1", "e1"), extractor("", "")];
+            let (left, used, shapes) = in_width(&ctx, width, |ui| {
+                extractors_table(ui, &mut rows);
+            });
+            assert!(
+                used.right() <= left + width + 0.5,
+                "width {width}: table used {}",
+                used.width()
+            );
+            let first = |s: &str| ink_lefts(&shapes, s)[0];
+            assert_near(first("Variable"), first("v1"), "Variable header");
+            assert_near(first("Source"), first("Body"), "Source header");
+            assert_near(first("Expression"), first("e1"), "Expression header");
+            assert_near(first("var_name"), first("v1"), "ghost variable");
+            assert_near(first("data.token"), first("e1"), "ghost expression");
+        }
+    }
+
+    #[test]
+    fn assertions_table_fits_and_headers_sit_on_the_columns() {
+        for width in [520.0, 554.0, 900.0] {
+            let ctx = egui::Context::default();
+            let mut rows = vec![
+                ResponseAssertion {
+                    enabled: true,
+                    source: AssertionSource::Header,
+                    expression: "x-id".into(),
+                    op: AssertionOp::Matches,
+                    expected: "42".into(),
+                },
+                ResponseAssertion {
+                    enabled: true,
+                    source: AssertionSource::Status,
+                    expression: String::new(),
+                    op: AssertionOp::Equals,
+                    expected: String::new(),
+                },
+            ];
+            let mut results = vec![Some(AssertionResult::Pass), None];
+            let (left, used, shapes) = in_width(&ctx, width, |ui| {
+                assertions_table(ui, &mut rows, &mut results);
+            });
+            assert!(
+                used.right() <= left + width + 0.5,
+                "width {width}: table used {}",
+                used.width()
+            );
+            let first = |s: &str| ink_lefts(&shapes, s)[0];
+            assert_near(first("Source"), first("Header"), "Source header");
+            assert_near(first("Expression"), first("x-id"), "Expression header");
+            assert_near(first("Operator"), first("matches /re/"), "Operator header");
+            assert_near(first("Expected"), first("42"), "Expected header");
+            assert_near(first("Status"), first("Header"), "ghost source");
+            assert_near(first("equals"), first("matches /re/"), "ghost operator");
+            assert_near(first("expected value"), first("42"), "ghost expected");
+        }
+    }
+
+    #[test]
+    fn body_gutter_numbers_sit_on_their_lines() {
+        let ctx = egui::Context::default();
+        let long = format!("\"k\": \"{}\",", "wrapped ".repeat(20));
+        let mut body = (1..=12)
+            .map(|i| {
+                if i == 3 {
+                    long.clone()
+                } else {
+                    format!("\"k{i}\": {i},")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (_, _, shapes) = in_width(&ctx, 420.0, |ui| {
+            body_editor_with_gutter(ui, &mut body, 300.0);
+        });
+        let (galley, pos) = shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.job.text == body => {
+                    Some((t.galley.clone(), t.pos))
+                }
+                _ => None,
+            })
+            .expect("body galley");
+        let mut line_tops = vec![pos.y + galley.rows[0].pos.y];
+        for pair in galley.rows.windows(2) {
+            if pair[0].ends_with_newline {
+                line_tops.push(pos.y + pair[1].pos.y);
+            }
+        }
+        assert_eq!(line_tops.len(), 12);
+        assert!(galley.rows.len() > 12, "line 3 should wrap");
+        for (i, top) in line_tops.iter().enumerate() {
+            let number = format!("{:>3}", i + 1);
+            let y = shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == number => Some(t.pos.y),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("number {}", i + 1));
+            assert_near(y, *top, &format!("line {}", i + 1));
+        }
+    }
+
+    #[test]
+    fn overview_title_truncates_before_the_close_x() {
+        let ctx = egui::Context::default();
+        let name = "A collection with a very long name that would run under the close button";
+        let (left, used, shapes) = in_width(&ctx, 500.0, |ui| {
+            overview_title_row(ui, name);
+        });
+        assert!(used.right() <= left + 500.0 + 0.5);
+        let rect_of = |s: &str| {
+            shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == s => {
+                        Some((t.galley.rect.translate(t.pos.to_vec2()), t.galley.elided))
+                    }
+                    _ => None,
+                })
+                .expect(s)
+        };
+        let (title, elided) = rect_of(name);
+        let (x, _) = rect_of(egui_phosphor::regular::X);
+        assert!(elided, "title should truncate");
+        assert!(
+            title.right() < x.left(),
+            "title ends {} under X at {}",
+            title.right(),
+            x.left()
+        );
     }
 }
