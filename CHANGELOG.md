@@ -11,7 +11,7 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
-## Unreleased
+## [0.30.1] — 2026-12-08
 
 ### Fixed
 - **Closing a collection overview brings back the request you had open.**
