@@ -1,11 +1,6 @@
 use crate::model::{HttpMethod, Theme};
 use eframe::egui;
 
-// Dark-theme status colours, kept for call sites outside the token set.
-pub const C_GREEN: egui::Color32 = egui::Color32::from_rgb(134, 172, 113); // #86AC71
-pub const C_ORANGE: egui::Color32 = egui::Color32::from_rgb(245, 158, 11); // #F59E0B
-pub const C_RED: egui::Color32 = egui::Color32::from_rgb(220, 38, 38); // #DC2626
-
 /// One theme's colours, effects and type scale; read through `tokens()`.
 #[derive(Clone, Copy)]
 pub struct Tokens {
