@@ -324,10 +324,12 @@ pub fn render_kv_table(
     let avail = ui.available_width();
     let handle_w = 14.0;
     let cb_w = 22.0;
+    let toggle_size = 16.0;
     let del_w = 28.0;
     let key_w = avail.mul_add(0.28, 0.0).clamp(150.0, 240.0);
     let row_h = 26.0;
     let cell_pad = 8.0;
+    let row_margin_x = 5;
     // Trailing gap so the × delete button doesn't sit flush against
     // the panel's right border / scroll bar. Matches the 16 px edge
     // rule used in the response chips row.
@@ -341,23 +343,34 @@ pub fn render_kv_table(
         (val.max(150.0), 0.0)
     };
 
+    // Mirrors the handle and toggle slots so the header and ghost row line up with real rows.
+    let lead_slots = |ui: &mut egui::Ui, h: f32| {
+        ui.allocate_exact_size(egui::vec2(handle_w, h), egui::Sense::hover());
+        ui.allocate_exact_size(egui::vec2(toggle_size, h), egui::Sense::hover());
+    };
+    let text_inset = f32::from(text_edit_no_frame().inner_margin.left);
+    let header_cell = |ui: &mut egui::Ui, width: f32, label: &str| {
+        let t = tokens();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 16.0), egui::Sense::hover());
+        ui.painter().text(
+            rect.left_center() + egui::vec2(text_inset, 0.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(t.fs_caption),
+            t.muted,
+        );
+    };
+
     ui.horizontal(|ui| {
-        ui.add_space(handle_w + cb_w + cell_pad);
-        ui.add_sized(
-            [key_w, 16.0],
-            egui::Label::new(egui::RichText::new("KEY").size(10.0).color(muted())),
-        );
+        ui.add_space(f32::from(row_margin_x));
+        lead_slots(ui, 16.0);
         ui.add_space(cell_pad);
-        ui.add_sized(
-            [val_w, 16.0],
-            egui::Label::new(egui::RichText::new("VALUE").size(10.0).color(muted())),
-        );
+        header_cell(ui, key_w, "Key");
+        ui.add_space(cell_pad);
+        header_cell(ui, val_w, "Value");
         if show_description {
             ui.add_space(cell_pad);
-            ui.add_sized(
-                [desc_w, 16.0],
-                egui::Label::new(egui::RichText::new("DESCRIPTION").size(10.0).color(muted())),
-            );
+            header_cell(ui, desc_w, "Description");
         }
     });
     ui.add_space(2.0);
@@ -451,7 +464,7 @@ pub fn render_kv_table(
         let row_frame = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
             .corner_radius(egui::CornerRadius::same(5))
-            .inner_margin(egui::Margin::symmetric(5, 3));
+            .inner_margin(egui::Margin::symmetric(row_margin_x, 3));
         let row_rect = egui::Frame::NONE
             .fill(egui::Color32::TRANSPARENT)
             .corner_radius(egui::CornerRadius::same(5))
@@ -461,7 +474,7 @@ pub fn render_kv_table(
                     let mut row_has_focus = false;
                     ui.horizontal(|ui| {
                         if is_last_blank {
-                            ui.add_space(handle_w + cb_w);
+                            lead_slots(ui, row_h);
                         } else {
                             let (handle_rect, handle_resp) = ui.allocate_exact_size(
                                 egui::vec2(handle_w, row_h),
@@ -503,27 +516,30 @@ pub fn render_kv_table(
                             } else {
                                 ""
                             };
+                            let toggle = egui::Button::new(
+                                egui::RichText::new(toggle_label).size(9.0).color(accent()),
+                            )
+                            .fill(if row.enabled {
+                                with_alpha(accent(), if is_light() { 14 } else { 22 })
+                            } else {
+                                egui::Color32::TRANSPARENT
+                            })
+                            .stroke(egui::Stroke::new(
+                                1.0_f32,
+                                if row.enabled {
+                                    with_alpha(accent(), 165)
+                                } else {
+                                    border()
+                                },
+                            ))
+                            .corner_radius(egui::CornerRadius::same(3));
                             let toggle_resp = ui
-                                .add_sized(
-                                    [16.0, 16.0],
-                                    egui::Button::new(
-                                        egui::RichText::new(toggle_label).size(9.0).color(accent()),
-                                    )
-                                    .fill(if row.enabled {
-                                        with_alpha(accent(), if is_light() { 14 } else { 22 })
-                                    } else {
-                                        egui::Color32::TRANSPARENT
-                                    })
-                                    .stroke(egui::Stroke::new(
-                                        1.0_f32,
-                                        if row.enabled {
-                                            with_alpha(accent(), 165)
-                                        } else {
-                                            border()
-                                        },
-                                    ))
-                                    .corner_radius(egui::CornerRadius::same(3)),
-                                )
+                                .scope(|ui| {
+                                    // Zero padding keeps the toggle exactly toggle_size wide, checked or not.
+                                    ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+                                    ui.add_sized([toggle_size, toggle_size], toggle)
+                                })
+                                .inner
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text(if row.enabled {
                                     "Disable row"
@@ -2181,6 +2197,67 @@ mod tests {
         let t = kv_preview_target(&[100.0, 140.0], 500.0).min(rows.len() - 2);
         reorder_move(&mut rows, 0, t);
         assert_eq!(rows, vec!["b", "c", "a", ""]);
+    }
+
+    #[test]
+    fn kv_header_labels_start_at_the_first_row_text() {
+        // The callers' shapes: Params/Headers, Fields/Cookies, and the untitled env table.
+        for (title, show_description) in [("Params", true), ("Cookies", false), ("", false)] {
+            // Ghost row only, then an enabled and a disabled first row.
+            for first in [None, Some(true), Some(false)] {
+                let ctx = egui::Context::default();
+                let mut rows: Vec<crate::model::KvRow> = first
+                    .map(|enabled| crate::model::KvRow {
+                        enabled,
+                        description: "d1".into(),
+                        ..crate::model::KvRow::new("k1", "v1")
+                    })
+                    .into_iter()
+                    .collect();
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 600.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        super::render_kv_table(ui, title, &mut rows, show_description);
+                    });
+                });
+                out.textures_delta.clear();
+                let lefts = |s: &str| -> Vec<f32> {
+                    out.shapes
+                        .iter()
+                        .filter_map(|c| match &c.shape {
+                            egui::Shape::Text(t) if t.galley.job.text == s => {
+                                Some(t.pos.x + t.galley.rect.left())
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                };
+                let mut columns = vec![("Key", "k1"), ("Value", "v1")];
+                if show_description {
+                    columns.push(("Description", "d1"));
+                }
+                for (header, cell) in columns {
+                    let header_lefts = lefts(header);
+                    // With no rows the ghost row's hint repeats the header text.
+                    let row_left = if first.is_some() {
+                        lefts(cell)[0]
+                    } else {
+                        header_lefts[1]
+                    };
+                    assert!(
+                        (header_lefts[0] - row_left).abs() <= 1.0,
+                        "{title:?} {first:?} {header}: header {} vs row {row_left}",
+                        header_lefts[0]
+                    );
+                }
+            }
+        }
     }
 
     #[test]
