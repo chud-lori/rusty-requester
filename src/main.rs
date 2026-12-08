@@ -347,8 +347,8 @@ struct ApiClient {
 
     /// Open "save draft" modal state.
     save_draft_open: bool,
-    /// Tab index of the draft currently being saved (valid while modal is open).
-    save_draft_tab_idx: Option<usize>,
+    /// Request id of the draft being saved; an index would shift if tabs close.
+    save_draft_tab_id: Option<String>,
     /// Path of folder IDs from root → destination folder. Empty = nothing
     /// selected yet. Supports nested subfolders, not just top-level collections.
     save_draft_target_path: Vec<String>,
@@ -367,7 +367,7 @@ struct ApiClient {
 
     /// "Save changes?" confirmation modal — shown when closing a draft
     /// (unsaved) tab so the user can save, discard, or cancel.
-    confirm_close_draft_idx: Option<usize>,
+    confirm_close_draft_id: Option<String>,
     /// Folder or collection awaiting "Delete?" confirmation.
     confirm_delete_folder_id: Option<String>,
 
@@ -618,13 +618,13 @@ impl Default for ApiClient {
             oauth_flow_status: None,
             oauth_start_requested: false,
             save_draft_open: false,
-            save_draft_tab_idx: None,
+            save_draft_tab_id: None,
             save_draft_target_path: Vec::new(),
             save_draft_name: String::new(),
             save_draft_search: String::new(),
             save_draft_new_folder_name: None,
             save_draft_name_focus_pending: false,
-            confirm_close_draft_idx: None,
+            confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
             request_split_px: 320.0,
             body_view: BodyView::Json,
@@ -692,6 +692,11 @@ impl Default for ApiClient {
 /// The overview hides the active tab without closing it, so its id still counts.
 fn active_tab_to_persist(selected: Option<&str>, overview_return: Option<&str>) -> Option<String> {
     selected.or(overview_return).map(str::to_string)
+}
+
+/// Dialogs hold a request id and resolve it here, since tab indices shift as tabs close.
+fn tab_index_of(open_tabs: &[OpenTab], request_id: &str) -> Option<usize> {
+    open_tabs.iter().position(|t| t.request_id == request_id)
 }
 
 fn restored_active_tab(open_tabs: &[OpenTab], active_tab_id: Option<&str>) -> Option<OpenTab> {
@@ -1905,7 +1910,7 @@ impl ApiClient {
                     .map(|d| !d.url.is_empty() || !d.body.is_empty() || !d.headers.is_empty())
                     .unwrap_or(false);
                 if has_content {
-                    self.confirm_close_draft_idx = Some(idx);
+                    self.confirm_close_draft_id = Some(tab.request_id.clone());
                     return;
                 }
             }
@@ -2231,6 +2236,26 @@ impl ApiClient {
             .position(|t| &t.request_id == req_id)
     }
 
+    /// Tab, send, save and rename shortcuts stay off while any dialog or palette is up.
+    fn any_modal_open(&self) -> bool {
+        self.show_command_palette
+            || self.show_actions_palette
+            || self.show_env_modal
+            || self.show_settings_modal
+            || self.show_paste_modal
+            || self.show_runner_modal
+            || self.show_backup_modal
+            || self.show_sync_modal
+            || self.show_collection_settings_modal
+            || self.show_update_modal
+            || self.updating_in_progress
+            || self.show_about_modal
+            || self.export_secret_warning.is_some()
+            || self.save_draft_open
+            || self.confirm_close_draft_id.is_some()
+            || self.confirm_delete_folder_id.is_some()
+    }
+
     fn prune_stale_tabs(&mut self) {
         // Collect the data we need before the retain closure (so we don't
         // borrow `self.state.open_tabs` mutably at the same time).
@@ -2491,7 +2516,11 @@ impl ApiClient {
     /// Drain macOS NSMenu events and map each item ID to an action.
     fn dispatch_macos_menu_events(&mut self) {
         use macos_menu as m;
-        for id in m::drain_events() {
+        let events = m::drain_events();
+        if self.any_modal_open() {
+            return;
+        }
+        for id in events {
             match id.as_str() {
                 m::MENU_NEW_REQUEST => self.new_draft_request(),
                 m::MENU_NEW_COLLECTION => {
@@ -2777,20 +2806,9 @@ impl eframe::App for ApiClient {
         // input" — so typing in a TextEdit, Body editor, or search
         // box isn't hijacked. When nothing's focused, ↑/↓ step
         // through the flat request list in the sidebar.
+        let modal_open = self.any_modal_open();
         let can_arrow_nav = !ctx.egui_wants_keyboard_input()
-            && !self.show_command_palette
-            && !self.show_actions_palette
-            && !self.show_env_modal
-            && !self.show_settings_modal
-            && !self.show_paste_modal
-            && !self.show_runner_modal
-            && !self.show_backup_modal
-            && !self.show_sync_modal
-            && !self.show_about_modal
-            && self.export_secret_warning.is_none()
-            && !self.save_draft_open
-            && self.confirm_close_draft_idx.is_none()
-            && self.confirm_delete_folder_id.is_none()
+            && !modal_open
             && self.renaming_request_id.is_none()
             && self.renaming_folder_id.is_none();
         if can_arrow_nav && arrow_up {
@@ -2799,7 +2817,7 @@ impl eframe::App for ApiClient {
         if can_arrow_nav && arrow_down {
             self.arrow_navigate_sidebar(true);
         }
-        if cmd_enter && self.selected_request_id.is_some() && !self.is_loading {
+        if cmd_enter && !modal_open && self.selected_request_id.is_some() && !self.is_loading {
             self.send_request();
         }
         // Cmd/Ctrl+F — Find in response body. Opens the inline search
@@ -2814,11 +2832,11 @@ impl eframe::App for ApiClient {
             self.body_search_focus_pending = true;
         }
         // Cmd+N — new request (cross-platform; macOS also fires via menu accelerator).
-        if cmd_n {
+        if cmd_n && !modal_open {
             self.new_draft_request();
         }
         // Cmd+W — close active tab.
-        if cmd_w {
+        if cmd_w && !modal_open {
             if let Some(req_id) = &self.selected_request_id {
                 let idx = self
                     .state
@@ -2831,7 +2849,7 @@ impl eframe::App for ApiClient {
             }
         }
         // Cmd+D — duplicate active tab.
-        if cmd_d {
+        if cmd_d && !modal_open {
             if let Some(req_id) = &self.selected_request_id {
                 let idx = self
                     .state
@@ -2860,7 +2878,7 @@ impl eframe::App for ApiClient {
         }
         // Cmd/Ctrl+S — drafts open the Save-draft modal; saved requests
         // clear their dirty indicator after writing the current state.
-        if cmd_s {
+        if cmd_s && !modal_open {
             if let Some(req_id) = self.selected_request_id.clone() {
                 if self.selected_folder_path.is_empty() {
                     if let Some(idx) = self
@@ -2879,7 +2897,7 @@ impl eframe::App for ApiClient {
             }
         }
         // F2 — rename the active request (VS Code / Finder convention)
-        if f2 && self.renaming_request_id.is_none() {
+        if f2 && !modal_open && self.renaming_request_id.is_none() {
             if let Some(id) = self.selected_request_id.clone() {
                 if let Some(req) = self.get_current_request() {
                     self.renaming_request_id = Some(id);
@@ -3956,5 +3974,50 @@ mod tests {
             Some("y")
         );
         assert_eq!(active_tab_to_persist(None, None), None);
+    }
+
+    #[test]
+    fn tab_index_of_follows_the_draft_after_an_earlier_tab_closes() {
+        let mut open_tabs = vec![
+            tab(vec!["collection-a"], "saved", false),
+            tab(vec![], "draft-1", false),
+            tab(vec![], "draft-2", false),
+        ];
+        assert_eq!(tab_index_of(&open_tabs, "draft-1"), Some(1));
+
+        open_tabs.remove(0);
+
+        assert_eq!(tab_index_of(&open_tabs, "draft-1"), Some(0));
+        assert_eq!(tab_index_of(&open_tabs, "saved"), None);
+    }
+
+    #[test]
+    fn any_modal_open_checks_every_dialog_flag() {
+        let src = include_str!("main.rs");
+        let fields = &src[src.find("struct ApiClient {").unwrap()..];
+        let fields = &fields[..fields.find("\n}\n").unwrap()];
+        let gate = &src[src.find("fn any_modal_open(").unwrap()..];
+        let gate = &gate[..gate.find("\n    }\n").unwrap()];
+        let mut checked = 0;
+        for line in fields.lines() {
+            let Some((name, _)) = line.trim().split_once(':') else {
+                continue;
+            };
+            let is_dialog = (name.starts_with("show_")
+                && (name.ends_with("_modal") || name.ends_with("_palette")))
+                || (name.starts_with("confirm_") && name.ends_with("_id"))
+                || matches!(
+                    name,
+                    "save_draft_open" | "updating_in_progress" | "export_secret_warning"
+                );
+            if is_dialog {
+                checked += 1;
+                assert!(
+                    gate.contains(&format!("self.{name}")),
+                    "{name} is missing from any_modal_open"
+                );
+            }
+        }
+        assert_eq!(checked, 16);
     }
 }
