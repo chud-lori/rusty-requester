@@ -1293,6 +1293,11 @@ impl ApiClient {
             self.show_toast("Fill in Auth URL, Token URL, and Client ID first");
             return;
         }
+        // The URL can come from an imported collection, and `open` would launch a file:// app.
+        if widgets::normalize_link(&state.config.auth_url).is_none() {
+            self.show_toast("Auth URL must be an http or https link");
+            return;
+        }
         let config = state.config.clone();
         let client = self.http_client.clone();
         let rt_handle = self.http_runtime.handle().clone();
@@ -4025,5 +4030,13 @@ mod tests {
             }
         }
         assert_eq!(checked, 16);
+    }
+
+    #[test]
+    fn oauth_auth_url_must_be_http_or_https() {
+        assert!(widgets::normalize_link("https://example.com/authorize?x=1").is_some());
+        assert!(widgets::normalize_link("http://127.0.0.1:8080/auth").is_some());
+        assert!(widgets::normalize_link("file:///System/Applications/Calculator.app").is_none());
+        assert!(widgets::normalize_link("smb://host/share").is_none());
     }
 }
