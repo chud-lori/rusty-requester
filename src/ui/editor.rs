@@ -438,23 +438,17 @@ impl ApiClient {
                                                         edit_resp.request_focus();
                                                     }
                                                 }
-                                                let (enter, escape) = ui.input(|i| {
-                                                    (
-                                                        i.key_pressed(egui::Key::Enter),
-                                                        i.key_pressed(egui::Key::Escape),
-                                                    )
-                                                });
-                                                if edit_resp.lost_focus() && enter {
+                                                let escape =
+                                                    ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                if escape {
+                                                    self.renaming_request_id = None;
+                                                } else if edit_resp.lost_focus() {
                                                     let id = tab.request_id.clone();
                                                     let new_name =
                                                         self.rename_request_text.trim().to_string();
                                                     if !new_name.is_empty() {
                                                         self.rename_request(&id, new_name);
                                                     }
-                                                    self.renaming_request_id = None;
-                                                } else if escape
-                                                    || (edit_resp.lost_focus() && !enter)
-                                                {
                                                     self.renaming_request_id = None;
                                                 }
                                             }

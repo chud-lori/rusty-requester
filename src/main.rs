@@ -699,6 +699,34 @@ fn tab_index_of(open_tabs: &[OpenTab], request_id: &str) -> Option<usize> {
     open_tabs.iter().position(|t| t.request_id == request_id)
 }
 
+/// Rename a saved request anywhere in the tree, or a draft. False if neither has the id.
+fn rename_request_in(folders: &mut [Folder], drafts: &mut [Request], id: &str, name: &str) -> bool {
+    fn go(folders: &mut [Folder], id: &str, name: &str) -> bool {
+        for f in folders {
+            for r in f.requests.iter_mut() {
+                if r.id == id {
+                    r.name = name.to_string();
+                    return true;
+                }
+            }
+            if go(&mut f.subfolders, id, name) {
+                return true;
+            }
+        }
+        false
+    }
+    if go(folders, id, name) {
+        return true;
+    }
+    match drafts.iter_mut().find(|d| d.id == id) {
+        Some(d) => {
+            d.name = name.to_string();
+            true
+        }
+        None => false,
+    }
+}
+
 fn restored_active_tab(open_tabs: &[OpenTab], active_tab_id: Option<&str>) -> Option<OpenTab> {
     let by_id =
         active_tab_id.and_then(|id| open_tabs.iter().find(|tab| tab.request_id == id).cloned());
@@ -2324,22 +2352,13 @@ impl ApiClient {
     }
 
     fn rename_request(&mut self, request_id: &str, new_name: String) {
-        fn go(folders: &mut Vec<Folder>, id: &str, name: &str) -> bool {
-            for f in folders {
-                for r in f.requests.iter_mut() {
-                    if r.id == id {
-                        r.name = name.to_string();
-                        return true;
-                    }
-                }
-                if go(&mut f.subfolders, id, name) {
-                    return true;
-                }
-            }
-            false
-        }
         let before = self.get_saved_request_by_id(request_id);
-        if go(&mut self.state.folders, request_id, &new_name) {
+        if rename_request_in(
+            &mut self.state.folders,
+            &mut self.state.drafts,
+            request_id,
+            &new_name,
+        ) {
             if let (Some(before), Some(after)) = (before, self.get_saved_request_by_id(request_id))
             {
                 self.track_saved_request_change(request_id, before, &after);
@@ -4038,5 +4057,47 @@ mod tests {
         assert!(widgets::normalize_link("http://127.0.0.1:8080/auth").is_some());
         assert!(widgets::normalize_link("file:///System/Applications/Calculator.app").is_none());
         assert!(widgets::normalize_link("smb://host/share").is_none());
+    }
+
+    #[test]
+    fn rename_request_in_reaches_nested_requests_and_drafts() {
+        let mut folders = vec![Folder {
+            id: "root".to_string(),
+            name: "Root".to_string(),
+            requests: vec![],
+            subfolders: vec![Folder {
+                id: "child".to_string(),
+                name: "Child".to_string(),
+                requests: vec![sample_request("saved")],
+                subfolders: vec![],
+                description: String::new(),
+                sync: SyncConfig::default(),
+            }],
+            description: String::new(),
+            sync: SyncConfig::default(),
+        }];
+        let mut drafts = vec![sample_request("draft")];
+
+        assert!(rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "saved",
+            "Saved"
+        ));
+        assert!(rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "draft",
+            "Draft"
+        ));
+        assert!(!rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "missing",
+            "X"
+        ));
+
+        assert_eq!(folders[0].subfolders[0].requests[0].name, "Saved");
+        assert_eq!(drafts[0].name, "Draft");
     }
 }
