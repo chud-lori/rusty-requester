@@ -699,6 +699,16 @@ fn tab_index_of(open_tabs: &[OpenTab], request_id: &str) -> Option<usize> {
     open_tabs.iter().position(|t| t.request_id == request_id)
 }
 
+/// Drop cached responses whose tab is gone.
+fn retain_open_responses(cache: &mut HashMap<String, CachedResponse>, open_tabs: &[OpenTab]) {
+    cache.retain(|id, _| tab_index_of(open_tabs, id).is_some());
+}
+
+/// A palette shortcut reopens its own palette but never fires behind another dialog.
+fn palette_shortcut_allowed(any_modal_open: bool, this_palette_open: bool) -> bool {
+    !any_modal_open || this_palette_open
+}
+
 /// Rename a saved request anywhere in the tree, or a draft. False if neither has the id.
 fn rename_request_in(folders: &mut [Folder], drafts: &mut [Request], id: &str, name: &str) -> bool {
     fn go(folders: &mut [Folder], id: &str, name: &str) -> bool {
@@ -2027,6 +2037,7 @@ impl ApiClient {
         self.state
             .open_tabs
             .retain(|t| t.request_id == keep_id || t.pinned);
+        retain_open_responses(&mut self.response_cache, &self.state.open_tabs);
         // Make the kept tab active (it may have moved after retain).
         if let Some(keep) = self
             .state
@@ -2039,6 +2050,8 @@ impl ApiClient {
             if switched {
                 self.stash_if_still_open(outgoing_id.as_deref());
             }
+            self.viewing_folder_id = None;
+            self.overview_return_request_id = None;
             self.selected_folder_path = keep.folder_path;
             self.selected_request_id = Some(keep.request_id);
             self.load_request_for_editing();
@@ -2062,6 +2075,7 @@ impl ApiClient {
             .collect();
         self.state.drafts.retain(|d| !draft_ids.contains(&d.id));
         self.state.open_tabs.retain(|t| t.pinned);
+        retain_open_responses(&mut self.response_cache, &self.state.open_tabs);
         if self.state.open_tabs.is_empty() {
             self.clear_selection();
         } else {
@@ -2071,6 +2085,8 @@ impl ApiClient {
             if switched {
                 self.stash_if_still_open(outgoing_id.as_deref());
             }
+            self.viewing_folder_id = None;
+            self.overview_return_request_id = None;
             self.selected_folder_path = first.folder_path;
             self.selected_request_id = Some(first.request_id);
             self.load_request_for_editing();
@@ -2159,17 +2175,7 @@ impl ApiClient {
         }
         let new_id = req.id.clone();
         self.state.drafts.push(req);
-        self.state.open_tabs.push(OpenTab {
-            folder_path: vec![],
-            request_id: new_id.clone(),
-            pinned: false,
-        });
-        self.viewing_folder_id = None;
-        self.overview_return_request_id = None;
-        self.selected_folder_path = vec![];
-        self.selected_request_id = Some(new_id);
-        self.scroll_active_tab_into_view = true;
-        self.load_request_for_editing();
+        self.open_request(vec![], new_id);
         self.save_state();
         self.show_toast("Tab duplicated");
     }
@@ -2414,6 +2420,7 @@ impl ApiClient {
                     self.viewing_folder_id = None;
                     self.overview_return_request_id = None;
                     self.response_cache.clear();
+                    self.abort_in_flight_if_tab_closed();
                     self.saved_request_dirty_baselines.clear();
                     if let Some(tab) = restored_active_tab(
                         &self.state.open_tabs,
@@ -2856,7 +2863,7 @@ impl eframe::App for ApiClient {
         // it again while already open just re-focuses the input
         // (convenient if focus drifted elsewhere). Escape closes, same
         // as the magnifying-glass button.
-        if cmd_f {
+        if cmd_f && !modal_open {
             self.response_tab = ResponseTab::Body;
             self.body_search_visible = true;
             self.body_search_focus_pending = true;
@@ -2891,16 +2898,16 @@ impl eframe::App for ApiClient {
                 }
             }
         }
-        if cmd_k {
+        if cmd_k && !modal_open {
             self.focus_search_next_frame = true;
         }
-        if cmd_p {
+        if cmd_p && palette_shortcut_allowed(modal_open, self.show_command_palette) {
             self.show_command_palette = true;
             self.palette_query.clear();
             self.palette_selected = 0;
             self.palette_focus_pending = true;
         }
-        if cmd_shift_p {
+        if cmd_shift_p && palette_shortcut_allowed(modal_open, self.show_actions_palette) {
             self.show_actions_palette = true;
             self.actions_palette_query.clear();
             self.actions_palette_selected = 0;
@@ -4019,6 +4026,24 @@ mod tests {
 
         assert_eq!(tab_index_of(&open_tabs, "draft-1"), Some(0));
         assert_eq!(tab_index_of(&open_tabs, "saved"), None);
+    }
+
+    #[test]
+    fn closing_tabs_drops_their_cached_responses() {
+        let mut cache: HashMap<String, CachedResponse> = ["kept", "closed"]
+            .into_iter()
+            .map(|id| (id.to_string(), CachedResponse::default()))
+            .collect();
+        retain_open_responses(&mut cache, &[tab(vec!["c"], "kept", true)]);
+        assert!(cache.contains_key("kept"));
+        assert!(!cache.contains_key("closed"));
+    }
+
+    #[test]
+    fn palette_shortcuts_wait_for_other_dialogs() {
+        assert!(palette_shortcut_allowed(false, false));
+        assert!(palette_shortcut_allowed(true, true));
+        assert!(!palette_shortcut_allowed(true, false));
     }
 
     #[test]

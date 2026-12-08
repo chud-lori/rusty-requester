@@ -391,21 +391,7 @@ impl ApiClient {
         };
         let id = draft.id.clone();
         self.state.drafts.push(draft);
-        self.state.open_tabs.push(OpenTab {
-            folder_path: vec![],
-            request_id: id.clone(),
-            pinned: false,
-        });
-        self.viewing_folder_id = None;
-        self.overview_return_request_id = None;
-        self.selected_folder_path = vec![];
-        self.selected_request_id = Some(id);
-        self.scroll_active_tab_into_view = true;
-        self.load_request_for_editing();
-        self.response_text.clear();
-        self.response_status.clear();
-        self.response_time.clear();
-        self.response_headers.clear();
+        self.open_request(vec![], id);
         self.save_state();
     }
 
