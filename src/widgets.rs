@@ -323,7 +323,6 @@ pub fn render_kv_table(
 
     let avail = ui.available_width();
     let handle_w = 14.0;
-    let cb_w = 22.0;
     let toggle_size = 16.0;
     let del_w = 28.0;
     let key_w = avail.mul_add(0.28, 0.0).clamp(150.0, 240.0);
@@ -335,11 +334,15 @@ pub fn render_kv_table(
     // rule used in the response chips row.
     let right_margin = 20.0;
     let usable = avail - right_margin;
+    // Every cell after the handle also pays item_spacing, and the row frame margin sits on both sides.
+    let gap = ui.spacing().item_spacing.x;
+    let cells =
+        usable - handle_w - toggle_size - key_w - del_w - f32::from(row_margin_x) * 2.0 - gap;
     let (val_w, desc_w) = if show_description {
-        let total = (usable - handle_w - cb_w - key_w - del_w - cell_pad * 4.0).max(200.0);
+        let total = (cells - (cell_pad + gap) * 4.0).max(200.0);
         (total * 0.55, total * 0.45)
     } else {
-        let val = usable - handle_w - cb_w - key_w - del_w - cell_pad * 3.0;
+        let val = cells - (cell_pad + gap) * 3.0;
         (val.max(150.0), 0.0)
     };
 
@@ -2101,6 +2104,40 @@ mod tests {
         });
         out.textures_delta.clear();
         (changed, out.shapes)
+    }
+
+    #[test]
+    fn kv_table_stays_inside_its_width() {
+        for show_description in [false, true] {
+            for width in [600.0, 1000.0] {
+                let ctx = egui::Context::default();
+                // The theme's item spacing, which every cell in a row pays.
+                ctx.global_style_mut(|s| s.spacing.item_spacing = egui::vec2(8.0, 8.0));
+                let mut rows = vec![crate::model::KvRow::new("k1", "v1")];
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1600.0, 600.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut overflow = 0.0;
+                let mut out = ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        ui.allocate_ui(egui::vec2(width, 500.0), |ui| {
+                            let right = ui.max_rect().right();
+                            super::render_kv_table(ui, "Params", &mut rows, show_description);
+                            overflow = ui.min_rect().right() - right;
+                        });
+                    });
+                });
+                out.textures_delta.clear();
+                assert!(
+                    overflow <= 0.0,
+                    "description {show_description}, width {width}: {overflow}px past the right edge"
+                );
+            }
+        }
     }
 
     fn handle_positions(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Pos2> {
