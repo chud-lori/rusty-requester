@@ -11,6 +11,31 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
+## Unreleased
+
+### Fixed
+- **No more lost edits or wrong requests.** Closing a collection overview
+  reloads the request you had open, and adding a subfolder or deleting a
+  request in another folder no longer stops your edits from saving.
+- **Dialogs keep track of the right tab.** Closing a tab with Cmd+W while
+  "Save changes?" is open can no longer make "Don't save" delete a different
+  draft. Keyboard shortcuts and menu items wait while any dialog is open.
+- Renaming an "Untitled" draft tab works, and clicking away keeps the name.
+- After deleting a request or folder, the next launch no longer opens a
+  "(missing)" tab. "Close all" and "Close others" show the right response.
+- **Nothing runs off the right edge.** The params and headers table, the
+  request tab row and the test tables no longer push the response icons past
+  the window edge.
+- Long collection names no longer push the sidebar buttons out of view, and
+  long dialog titles, URLs and errors are shortened or wrapped.
+- Line numbers in the body, JSON view and code snippet stay on their lines,
+  and Find scrolls to the right place in long responses.
+- Status colours, JSON values and the Send button are readable on the Light
+  and Postman themes.
+
+### Security
+- "Get New Token" only opens http and https links from a collection.
+
 ## [0.30.1] — 2026-12-08
 
 ### Fixed
