@@ -155,33 +155,33 @@ impl ApiClient {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(format!("+{}", added))
-                    .color(C_GREEN)
+                    .color(tokens().success)
                     .strong()
                     .monospace()
-                    .size(12.0),
+                    .size(tokens().fs_mono),
             );
             ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(format!("−{}", removed))
-                    .color(C_RED)
+                    .color(tokens().danger)
                     .strong()
                     .monospace()
-                    .size(12.0),
+                    .size(tokens().fs_mono),
             );
             ui.add_space(12.0);
             ui.label(
                 egui::RichText::new("vs previous response")
                     .color(muted())
-                    .size(11.0),
+                    .size(tokens().fs_caption),
             );
         });
         ui.add_space(4.0);
 
         if added == 0 && removed == 0 {
             ui.label(
-                egui::RichText::new("No differences — the response bodies are identical.")
+                egui::RichText::new("No differences. The response bodies are identical.")
                     .color(muted())
-                    .size(12.0),
+                    .size(tokens().fs_body),
             );
             return;
         }
@@ -194,8 +194,14 @@ impl ApiClient {
                 for line in &d.lines {
                     let (prefix, fg, bg) = match line.op {
                         crate::diff::Op::Same => (" ", text(), egui::Color32::TRANSPARENT),
-                        crate::diff::Op::Added => ("+", C_GREEN, C_GREEN.linear_multiply(0.12)),
-                        crate::diff::Op::Removed => ("−", C_RED, C_RED.linear_multiply(0.12)),
+                        crate::diff::Op::Added => {
+                            let c = tokens().success;
+                            ("+", c, c.linear_multiply(0.12))
+                        }
+                        crate::diff::Op::Removed => {
+                            let c = tokens().danger;
+                            ("−", c, c.linear_multiply(0.12))
+                        }
                     };
                     let row_h = 16.0;
                     let (rect, _) = ui.allocate_exact_size(
@@ -240,7 +246,8 @@ impl ApiClient {
             .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
-                let margin = 32.0;
+                // Inner margin plus the 1px stroke, on both sides.
+                let margin = 34.0;
                 ui.set_width(full_w - margin);
                 ui.set_min_height(full_h - margin);
                 let inner_h = ui.available_height();
@@ -255,7 +262,11 @@ impl ApiClient {
                 // Error tint: amber for user-initiated cancel, red
                 // for network failure. Amber reads as "you did this
                 // on purpose" so it doesn't alarm.
-                let tint = if cancelled { C_ORANGE } else { C_RED };
+                let tint = if cancelled {
+                    tokens().warning
+                } else {
+                    tokens().danger
+                };
 
                 ui.vertical_centered(|ui| {
                     ui.add_space((inner_h * 0.18).max(24.0));
@@ -678,7 +689,8 @@ impl ApiClient {
                 .corner_radius(10)
                 .stroke(egui::Stroke::new(1.0_f32, border()))
                 .show(ui, |ui| {
-                    let margin = 32.0;
+                    // Inner margin plus the 1px stroke, on both sides.
+                    let margin = 34.0;
                     ui.set_width(full_w - margin);
                     ui.set_min_height(full_h - margin);
                     let inner_h = ui.available_height();
@@ -693,9 +705,11 @@ impl ApiClient {
                         );
                         ui.add_space(4.0);
                         ui.label(
-                            egui::RichText::new("Press Esc to stay — response will appear here")
-                                .size(11.5)
-                                .color(muted()),
+                            egui::RichText::new(
+                                "Press Esc to stay. The response will appear here.",
+                            )
+                            .size(tokens().fs_caption)
+                            .color(muted()),
                         );
                     });
                 });
@@ -719,7 +733,7 @@ impl ApiClient {
                     // response panel. Without these, the Frame shrinks to
                     // the hint text, leaving dead grey space on the right
                     // and below (Frame auto-sizes to content).
-                    let margin = 32.0; // 16.0 × 2
+                    let margin = 34.0; // (16.0 margin + 1.0 stroke) × 2
                     ui.set_width(full_w - margin);
                     ui.set_min_height(full_h - margin);
                     let inner_h = ui.available_height();
@@ -793,7 +807,8 @@ impl ApiClient {
             .corner_radius(10)
             .stroke(egui::Stroke::new(1.0_f32, border()))
             .show(ui, |ui| {
-                let margin = 24.0;
+                // Inner margin plus the 1px stroke, on both sides.
+                let margin = 26.0;
                 ui.set_width(full_w - margin);
                 ui.set_min_height(full_h - margin);
 
@@ -824,7 +839,6 @@ impl ApiClient {
                                     // owns selection / copy / search
                                     // over the visible text.
                                     let gutter_w = 60.0;
-                                    let chevron_w = 16.0;
                                     let row_h = response_body_line_height(ui);
                                     // Fold pairs, gutter rows, and the
                                     // joined display text are cached —
@@ -839,64 +853,7 @@ impl ApiClient {
                                     let text_w =
                                         (ui.available_width() - gutter_w - 6.0).max(80.0);
                                     ui.horizontal_top(|ui| {
-                                        ui.vertical(|ui| {
-                                            ui.set_width(gutter_w);
-                                            ui.spacing_mut().item_spacing.y = 0.0;
-                                            for d in display {
-                                                ui.horizontal(|ui| {
-                                                    ui.spacing_mut().item_spacing.x = 0.0;
-                                                    let chev_color =
-                                                        egui::Color32::from_rgb(120, 125, 135);
-                                                    match d.fold {
-                                                        FoldState::Open | FoldState::Closed => {
-                                                            let glyph = if matches!(
-                                                                d.fold,
-                                                                FoldState::Open
-                                                            ) {
-                                                                "▼"
-                                                            } else {
-                                                                "▶"
-                                                            };
-                                                            let resp = ui.add_sized(
-                                                                [chevron_w, row_h],
-                                                                egui::Button::new(
-                                                                    egui::RichText::new(glyph)
-                                                                        .color(chev_color)
-                                                                        .font(
-                                                                            egui::FontId::monospace(
-                                                                                10.0,
-                                                                            ),
-                                                                        ),
-                                                                )
-                                                                .frame(false),
-                                                            );
-                                                            if resp.clicked() {
-                                                                toggle_fold = Some(d.line_no);
-                                                            }
-                                                        }
-                                                        FoldState::None => {
-                                                            ui.add_sized(
-                                                                [chevron_w, row_h],
-                                                                egui::Label::new(""),
-                                                            );
-                                                        }
-                                                    }
-                                                    ui.add_sized(
-                                                        [gutter_w - chevron_w, row_h],
-                                                        egui::Label::new(
-                                                            egui::RichText::new(format!(
-                                                                "{:>3}",
-                                                                d.line_no
-                                                            ))
-                                                            .color(egui::Color32::from_rgb(
-                                                                100, 105, 115,
-                                                            ))
-                                                            .font(egui::FontId::monospace(12.5)),
-                                                        ),
-                                                    );
-                                                });
-                                            }
-                                        });
+                                        toggle_fold = render_json_gutter(ui, display, gutter_w, row_h);
                                         ui.add_space(6.0);
                                         let displayed_text: &str = &folded_display.joined;
                                         let mut buf: &str = displayed_text;
@@ -1414,8 +1371,67 @@ fn response_find_input_width(
     (available_width - count_width - close_width - gap_width).max(0.0)
 }
 
+/// Row pitch of the body text, measured on its own layout job because galley rows snap to pixels.
 fn response_body_line_height(ui: &egui::Ui) -> f32 {
-    ui.text_style_height(&egui::TextStyle::Monospace).max(1.0)
+    let job = build_json_layout_job_content_only_with_search_active("0\n0", "", None);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    (galley.rows[1].pos.y - galley.rows[0].pos.y).max(1.0)
+}
+
+/// Fold chevrons and line numbers for the JSON view; returns the line whose chevron was clicked.
+fn render_json_gutter(
+    ui: &mut egui::Ui,
+    display: &[DisplayLine],
+    gutter_w: f32,
+    row_h: f32,
+) -> Option<u32> {
+    let chevron_w = 16.0;
+    let mut toggle_fold = None;
+    ui.vertical(|ui| {
+        ui.set_width(gutter_w);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // Rows must be exactly `row_h`; the defaults pad them to 24px.
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+        // Start where the TextEdit's frame puts the first text row.
+        ui.add_space(text_edit_no_frame().inner_margin.top as f32);
+        for d in display {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                match d.fold {
+                    FoldState::Open | FoldState::Closed => {
+                        let glyph = if matches!(d.fold, FoldState::Open) {
+                            "▼"
+                        } else {
+                            "▶"
+                        };
+                        let resp = ui.add_sized(
+                            [chevron_w, row_h],
+                            egui::Button::new(
+                                egui::RichText::new(glyph)
+                                    .color(muted())
+                                    .font(egui::FontId::monospace(10.0)),
+                            )
+                            .frame(false),
+                        );
+                        if resp.clicked() {
+                            toggle_fold = Some(d.line_no);
+                        }
+                    }
+                    FoldState::None => ui.add_space(chevron_w),
+                }
+                ui.add_sized(
+                    [gutter_w - chevron_w, row_h],
+                    egui::Label::new(
+                        egui::RichText::new(format!("{:>3}", d.line_no))
+                            .color(tokens().placeholder)
+                            .font(egui::FontId::monospace(12.5)),
+                    ),
+                );
+            });
+        }
+    });
+    toggle_fold
 }
 
 fn response_find_scroll_target_rect(
@@ -1859,7 +1875,7 @@ fn classify_response_summary(
     let tint = if is_error {
         status_color(status)
     } else if is_html {
-        C_ORANGE
+        tokens().warning
     } else {
         muted()
     };
@@ -1946,13 +1962,8 @@ fn first_line(s: &str) -> String {
 /// Error detail pill. Red/amber-tinted rounded bar with an icon,
 /// a bold prefix (`Error:` / `Cancelled:`), then the detail.
 ///
-/// Pre-allocates a fixed-width region sized to approximately fit the
-/// text, then renders the Frame inside. Needed because egui's
-/// `ui.horizontal` inside a Frame claims the full available width as
-/// its *allocated* rect — so `vertical_centered` sees a full-width
-/// widget and the visual pill ends up flush-left even though it's
-/// drawing smaller content. Sizing the outer allocation explicitly
-/// lets the parent `vertical_centered` center it correctly.
+/// One galley wrapped to the available width sizes the pill, so the
+/// parent `vertical_centered` can centre it and long errors wrap.
 fn render_error_pill(ui: &mut egui::Ui, tint: egui::Color32, prefix: &str, detail: &str) {
     let max_chars = 90;
     let trimmed = if detail.chars().count() > max_chars {
@@ -1961,45 +1972,38 @@ fn render_error_pill(ui: &mut egui::Ui, tint: egui::Color32, prefix: &str, detai
     } else {
         detail.to_string()
     };
-    // Rough width estimate — icon + spacings + glyph widths at
-    // 12 px monospace (≈7 px per char) + Frame margins. Caps at the
-    // panel's usable width so very long errors still fit on screen.
-    let approx_chars = prefix.chars().count() + 1 + trimmed.chars().count();
-    let pill_w = (18.0 + 8.0 + approx_chars as f32 * 7.3 + 24.0).min(ui.available_width() - 32.0);
-
-    ui.allocate_ui_with_layout(
-        egui::vec2(pill_w, 0.0),
-        egui::Layout::top_down(egui::Align::Center),
-        |ui| {
-            egui::Frame::NONE
-                .fill(tint.linear_multiply(0.22))
-                .stroke(egui::Stroke::new(1.0_f32, tint.linear_multiply(0.55)))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(egui_phosphor::regular::WARNING)
-                                .size(15.0)
-                                .color(tint),
-                        );
-                        ui.add_space(2.0);
-                        ui.label(
-                            egui::RichText::new(prefix)
-                                .color(tint)
-                                .strong()
-                                .font(egui::FontId::monospace(12.5)),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new(&trimmed)
-                                .color(text())
-                                .font(egui::FontId::monospace(12.0)),
-                        );
-                    });
-                });
-        },
+    let padding = egui::vec2(12.0, 8.0);
+    let stroke = egui::Stroke::new(1.0_f32, tint.linear_multiply(0.55));
+    let format = |font_id: egui::FontId, color: egui::Color32| egui::TextFormat {
+        font_id,
+        color,
+        valign: egui::Align::Center,
+        ..Default::default()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        egui_phosphor::regular::WARNING,
+        0.0,
+        format(egui::FontId::proportional(15.0), tint),
     );
+    job.append(prefix, 6.0, format(egui::FontId::monospace(12.5), tint));
+    job.append(&trimmed, 6.0, format(egui::FontId::monospace(12.0), text()));
+    job.wrap.max_width = (ui.available_width() - 2.0 * (padding.x + stroke.width)).max(0.0);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+
+    let size = galley.size() + 2.0 * (padding + egui::Vec2::splat(stroke.width));
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(6),
+            tint.linear_multiply(0.22),
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        let text_pos = rect.min + padding + egui::Vec2::splat(stroke.width);
+        ui.painter().galley(text_pos, galley, text());
+    }
 }
 
 // Hand-drawn paint_unplugged_plug and paint_warning_icon removed —
@@ -2461,5 +2465,141 @@ mod tests {
         // Body change invalidates too.
         let body2 = "foo".to_string();
         assert_eq!(count_case_insensitive_matches(&body2, "foo"), 1);
+    }
+
+    fn run_central(
+        ctx: &egui::Context,
+        width: f32,
+        mut add: impl FnMut(&mut egui::Ui),
+    ) -> Vec<egui::epaint::ClippedShape> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 2000.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| add(ui));
+        });
+        out.textures_delta.clear();
+        out.shapes
+    }
+
+    #[test]
+    fn json_gutter_rows_line_up_with_body_text() {
+        let body = serde_json::to_string_pretty(&serde_json::json!({
+            "items": (0..30).map(|i| serde_json::json!({"id": i})).collect::<Vec<_>>()
+        }))
+        .unwrap();
+        let folded = cached_folded_display(&body, &std::collections::HashSet::new());
+        for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
+            let ctx = egui::Context::default();
+            apply_style(&ctx, theme);
+            let mut row_h = 0.0;
+            let shapes = run_central(&ctx, 900.0, |ui| {
+                row_h = response_body_line_height(ui);
+                ui.horizontal_top(|ui| {
+                    render_json_gutter(ui, &folded.display, 60.0, row_h);
+                    let mut buf: &str = &folded.joined;
+                    let mut layouter =
+                        |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap_width: f32| {
+                            let mut job = build_json_layout_job_content_only_with_search_active(
+                                s.as_str(),
+                                "",
+                                None,
+                            );
+                            job.wrap.max_width = f32::INFINITY;
+                            ui.fonts_mut(|f| f.layout_job(job))
+                        };
+                    ui.add(
+                        egui::TextEdit::multiline(&mut buf)
+                            .frame(text_edit_no_frame())
+                            .desired_width(f32::INFINITY)
+                            .font(egui::TextStyle::Monospace)
+                            .layouter(&mut layouter),
+                    );
+                });
+            });
+            let text_rows: Vec<f32> = shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == folded.joined => {
+                        Some(t.galley.rows.iter().map(|r| t.pos.y + r.pos.y).collect())
+                    }
+                    _ => None,
+                })
+                .expect("body text drawn");
+            let gutter_y = |line_no: u32| {
+                let label = format!("{:>3}", line_no);
+                shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.job.text == label => Some(t.pos.y),
+                        _ => None,
+                    })
+                    .expect("gutter number drawn")
+            };
+            let last = folded.display.len() - 1;
+            assert!(last > 50);
+            assert_eq!(row_h, text_rows[1] - text_rows[0], "{theme:?} find pitch");
+            for i in [0, 1, last] {
+                let line_no = folded.display[i].line_no;
+                assert!(
+                    (gutter_y(line_no) - text_rows[i]).abs() < 0.5,
+                    "{theme:?} line {line_no}: gutter {} vs text {}",
+                    gutter_y(line_no),
+                    text_rows[i]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn error_pill_wraps_and_centres_in_a_narrow_panel() {
+        let ctx = egui::Context::default();
+        apply_style(&ctx, Theme::Dark);
+        let detail = "error sending request for url (https://api.example.com/v1/accounts): \
+                      client error (Connect): tcp connect error: Connection refused (os error 61)";
+        let mut area = egui::Rect::NOTHING;
+        let shapes = run_central(&ctx, 500.0, |ui| {
+            area = ui.max_rect();
+            ui.vertical_centered(|ui| {
+                render_error_pill(ui, tokens().danger, "Error:", detail);
+            });
+        });
+        let (text_rect, rows) = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text.contains("Error:") => {
+                    Some((t.visual_bounding_rect(), t.galley.rows.len()))
+                }
+                _ => None,
+            })
+            .expect("pill text drawn");
+        let pill = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.fill == tokens().danger.linear_multiply(0.22) => {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .expect("pill background drawn");
+        assert!(
+            pill.contains_rect(text_rect),
+            "text {text_rect:?} outside pill {pill:?}"
+        );
+        assert!(rows > 1, "long error should wrap");
+        assert!(
+            pill.right() <= area.right() && pill.left() >= area.left(),
+            "pill {pill:?} outside {area:?}"
+        );
+        assert!(
+            (pill.center().x - area.center().x).abs() <= 1.0,
+            "pill centre {} vs panel centre {}",
+            pill.center().x,
+            area.center().x
+        );
     }
 }
