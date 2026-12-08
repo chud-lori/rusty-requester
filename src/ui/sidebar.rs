@@ -47,30 +47,14 @@ impl ApiClient {
                     .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, panel_dark());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if let Some(tex) = &self.app_icon {
-                        ui.add(
-                            egui::Image::from_texture(tex)
-                                .fit_to_exact_size(egui::vec2(24.0, 24.0))
-                                .corner_radius(egui::CornerRadius::same(5)),
-                        );
-                    }
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new("Rusty Requester")
-                                .font(font_semibold(tokens().fs_title))
-                                .color(text()),
-                        );
-                        // Baked-in build version + optional
-                        // "update available" pill — stays visible
-                        // for the whole session so the user never
-                        // forgets a pending update.
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            ui.label(
-                                egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                                    .size(tokens().fs_caption)
-                                    .color(muted()),
-                            );
+                    let icon = self.app_icon.clone();
+                    // The "update available" pill stays visible for the whole session.
+                    brand_header(
+                        ui,
+                        icon.as_ref(),
+                        "Rusty Requester",
+                        concat!("v", env!("CARGO_PKG_VERSION")),
+                        |ui| {
                             if let Some(latest) = self.update_available.clone() {
                                 // Hide the pill once the user has
                                 // explicitly dismissed THIS version —
@@ -129,8 +113,8 @@ impl ApiClient {
                                     }
                                 }
                             }
-                        });
-                    });
+                        },
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if icon_btn(
                             ui,
@@ -1271,6 +1255,39 @@ impl ApiClient {
     }
 }
 
+/// App icon beside a title-over-version column; `after_version` adds widgets on the version row.
+fn brand_header(
+    ui: &mut egui::Ui,
+    icon: Option<&egui::TextureHandle>,
+    title: &str,
+    version: &str,
+    after_version: impl FnOnce(&mut egui::Ui),
+) {
+    if let Some(tex) = icon {
+        ui.add(
+            egui::Image::from_texture(tex)
+                .fit_to_exact_size(egui::vec2(24.0, 24.0))
+                .corner_radius(egui::CornerRadius::same(5)),
+        );
+    }
+    ui.vertical(|ui| {
+        ui.label(
+            egui::RichText::new(title)
+                .font(font_semibold(tokens().fs_title))
+                .color(text()),
+        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(
+                egui::RichText::new(version)
+                    .size(tokens().fs_caption)
+                    .color(muted()),
+            );
+            after_version(ui);
+        });
+    });
+}
+
 /// Move `items[from_index]` so it lands at `to_index`. Indices are
 /// final positions in the vec — no "insert before" adjustment; the
 /// old `to_index - 1` when moving right made the last slot
@@ -1359,5 +1376,44 @@ mod rename_caret_tests {
         let len = text.chars().count();
         assert_eq!(range.primary.index.0, len);
         assert_eq!(range.secondary.index.0, len);
+    }
+}
+
+#[cfg(test)]
+mod brand_header_tests {
+    use eframe::egui;
+
+    #[test]
+    fn version_left_edge_matches_title() {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let icon = ctx.load_texture(
+            "icon",
+            egui::ColorImage::filled([24, 24], egui::Color32::WHITE),
+            egui::TextureOptions::default(),
+        );
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    super::brand_header(ui, Some(&icon), "Rusty Requester", "v0.30.0", |_| {});
+                });
+            });
+        });
+        out.textures_delta.clear();
+        let text_x = |needle: &str| {
+            out.shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == needle => Some(t.pos.x),
+                    _ => None,
+                })
+                .expect(needle)
+        };
+        let (title, version) = (text_x("Rusty Requester"), text_x("v0.30.0"));
+        assert!(title > 24.0, "title should sit right of the icon");
+        assert!(
+            (title - version).abs() <= 1.0,
+            "title {title} vs version {version}"
+        );
     }
 }
