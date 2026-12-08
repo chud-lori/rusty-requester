@@ -6,7 +6,6 @@ rust-version = "1.95"
 description = "A native, offline, lightweight Postman alternative built with Rust and egui — full HTTP client, Postman Collection v2.1 import, SSE streaming, OAuth 2.0, cookie jar, assertions, extractors, and a command palette."
 readme = "readme.md"
 repository = "https://github.com/chud-lori/rusty-requester"
-homepage = "https://github.com/chud-lori/rusty-requester"
 license = "MIT"
 keywords = ["postman", "http", "api", "rest", "curl"]
 categories = ["development-tools", "web-programming::http-client"]
@@ -43,7 +42,6 @@ serde_json = "1.0"
 tokio = { version = "1.0", features = ["full"] }
 uuid = { version = "1.0", features = ["v4", "serde"] }
 dirs = "5.0"
-poll-promise = "0.3"
 base64 = "0.22"
 serde_yaml = "0.9"
 rfd = "0.15"
