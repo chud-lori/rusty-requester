@@ -861,12 +861,11 @@ impl ApiClient {
             }
 
             if let Some(del_id) = to_delete {
-                self.selected_folder_path = path.clone();
-                if let Some(f) = self.get_current_folder_mut() {
+                if let Some(f) = self.folder_at_path_mut(&path) {
                     f.requests.retain(|r| r.id != del_id);
                 }
-                self.save_state();
                 self.prune_stale_tabs();
+                self.save_state();
             }
 
             for subfolder in &folder.subfolders {
@@ -1203,9 +1202,8 @@ impl ApiClient {
                 self.folder_rename_focus_pending = true;
             }
             if add_subfolder {
-                self.selected_folder_path = path.clone();
                 let subcount = folder.subfolders.len() + 1;
-                if let Some(f) = self.get_current_folder_mut() {
+                if let Some(f) = self.folder_at_path_mut(&path) {
                     f.subfolders.push(Folder {
                         id: Uuid::new_v4().to_string(),
                         name: format!("Folder {}", subcount),

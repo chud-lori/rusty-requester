@@ -19,7 +19,7 @@ impl ApiClient {
             return;
         };
         self.save_draft_open = true;
-        self.save_draft_tab_idx = Some(idx);
+        self.save_draft_tab_id = Some(tab.request_id);
         self.save_draft_name = if draft.name.is_empty() || draft.name == "Untitled" {
             "New Request".to_string()
         } else {
@@ -212,7 +212,7 @@ impl ApiClient {
         }
         if do_cancel || !self.save_draft_open {
             self.save_draft_open = false;
-            self.save_draft_tab_idx = None;
+            self.save_draft_tab_id = None;
             self.save_draft_target_path.clear();
             self.save_draft_name.clear();
             self.save_draft_search.clear();
@@ -317,16 +317,17 @@ impl ApiClient {
 
     /// Move the draft referenced by the modal into the selected folder path.
     fn commit_save_draft(&mut self) {
-        let Some(idx) = self.save_draft_tab_idx else {
+        let Some(tab_id) = self.save_draft_tab_id.clone() else {
             return;
         };
         let target_path = self.save_draft_target_path.clone();
         if target_path.is_empty() {
             return;
         }
-        let Some(tab) = self.state.open_tabs.get(idx).cloned() else {
+        let Some(idx) = crate::tab_index_of(&self.state.open_tabs, &tab_id) else {
             return;
         };
+        let tab = self.state.open_tabs[idx].clone();
         if !tab.folder_path.is_empty() {
             return;
         }
@@ -354,7 +355,7 @@ impl ApiClient {
         }
 
         self.save_draft_open = false;
-        self.save_draft_tab_idx = None;
+        self.save_draft_tab_id = None;
         self.save_draft_target_path.clear();
         self.save_draft_name.clear();
         self.save_draft_search.clear();
@@ -395,6 +396,8 @@ impl ApiClient {
             request_id: id.clone(),
             pinned: false,
         });
+        self.viewing_folder_id = None;
+        self.overview_return_request_id = None;
         self.selected_folder_path = vec![];
         self.selected_request_id = Some(id);
         self.scroll_active_tab_into_view = true;
@@ -408,7 +411,11 @@ impl ApiClient {
 
     /// "Save changes?" confirmation when closing a draft (unsaved) tab.
     pub(crate) fn render_confirm_close_draft(&mut self, ctx: &egui::Context) {
-        let Some(idx) = self.confirm_close_draft_idx else {
+        let Some(tab_id) = self.confirm_close_draft_id.clone() else {
+            return;
+        };
+        let Some(idx) = crate::tab_index_of(&self.state.open_tabs, &tab_id) else {
+            self.confirm_close_draft_id = None;
             return;
         };
         // Gather info about the draft for the message.
@@ -469,15 +476,15 @@ impl ApiClient {
             );
         if dont_save {
             self.close_tab_force(idx);
-            self.confirm_close_draft_idx = None;
+            self.confirm_close_draft_id = None;
         }
         if save {
-            self.confirm_close_draft_idx = None;
+            self.confirm_close_draft_id = None;
             self.begin_save_draft(idx);
         }
         // Esc and the backdrop count as Cancel: keep the draft, save nothing.
         if cancel || res.close_requested {
-            self.confirm_close_draft_idx = None;
+            self.confirm_close_draft_id = None;
         }
     }
 }

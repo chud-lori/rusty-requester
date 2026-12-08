@@ -347,8 +347,8 @@ struct ApiClient {
 
     /// Open "save draft" modal state.
     save_draft_open: bool,
-    /// Tab index of the draft currently being saved (valid while modal is open).
-    save_draft_tab_idx: Option<usize>,
+    /// Request id of the draft being saved; an index would shift if tabs close.
+    save_draft_tab_id: Option<String>,
     /// Path of folder IDs from root → destination folder. Empty = nothing
     /// selected yet. Supports nested subfolders, not just top-level collections.
     save_draft_target_path: Vec<String>,
@@ -367,7 +367,7 @@ struct ApiClient {
 
     /// "Save changes?" confirmation modal — shown when closing a draft
     /// (unsaved) tab so the user can save, discard, or cancel.
-    confirm_close_draft_idx: Option<usize>,
+    confirm_close_draft_id: Option<String>,
     /// Folder or collection awaiting "Delete?" confirmation.
     confirm_delete_folder_id: Option<String>,
 
@@ -618,13 +618,13 @@ impl Default for ApiClient {
             oauth_flow_status: None,
             oauth_start_requested: false,
             save_draft_open: false,
-            save_draft_tab_idx: None,
+            save_draft_tab_id: None,
             save_draft_target_path: Vec::new(),
             save_draft_name: String::new(),
             save_draft_search: String::new(),
             save_draft_new_folder_name: None,
             save_draft_name_focus_pending: false,
-            confirm_close_draft_idx: None,
+            confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
             request_split_px: 320.0,
             body_view: BodyView::Json,
@@ -673,6 +673,8 @@ impl Default for ApiClient {
         if this.state.settings.check_updates_on_launch {
             this.update_check_rx = Some(spawn_update_check(&this.http_runtime));
         }
+        // Older saves can hold tabs whose request was deleted.
+        this.prune_stale_tabs();
         // Restore active tab — if state has a saved `active_tab_id`,
         // activate that tab now. Otherwise fall back to the first open tab.
         let active_tab =
@@ -684,6 +686,44 @@ impl Default for ApiClient {
             this.load_request_for_editing();
         }
         this
+    }
+}
+
+/// The overview hides the active tab without closing it, so its id still counts.
+fn active_tab_to_persist(selected: Option<&str>, overview_return: Option<&str>) -> Option<String> {
+    selected.or(overview_return).map(str::to_string)
+}
+
+/// Dialogs hold a request id and resolve it here, since tab indices shift as tabs close.
+fn tab_index_of(open_tabs: &[OpenTab], request_id: &str) -> Option<usize> {
+    open_tabs.iter().position(|t| t.request_id == request_id)
+}
+
+/// Rename a saved request anywhere in the tree, or a draft. False if neither has the id.
+fn rename_request_in(folders: &mut [Folder], drafts: &mut [Request], id: &str, name: &str) -> bool {
+    fn go(folders: &mut [Folder], id: &str, name: &str) -> bool {
+        for f in folders {
+            for r in f.requests.iter_mut() {
+                if r.id == id {
+                    r.name = name.to_string();
+                    return true;
+                }
+            }
+            if go(&mut f.subfolders, id, name) {
+                return true;
+            }
+        }
+        false
+    }
+    if go(folders, id, name) {
+        return true;
+    }
+    match drafts.iter_mut().find(|d| d.id == id) {
+        Some(d) => {
+            d.name = name.to_string();
+            true
+        }
+        None => false,
     }
 }
 
@@ -871,7 +911,10 @@ impl ApiClient {
         }
         // Sync the active-tab id into state so the workspace restores to
         // this tab on next launch.
-        self.state.active_tab_id = self.selected_request_id.clone();
+        self.state.active_tab_id = active_tab_to_persist(
+            self.selected_request_id.as_deref(),
+            self.overview_return_request_id.as_deref(),
+        );
         if let Some(parent) = self.storage_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
@@ -1276,6 +1319,11 @@ impl ApiClient {
             || state.config.client_id.trim().is_empty()
         {
             self.show_toast("Fill in Auth URL, Token URL, and Client ID first");
+            return;
+        }
+        // The URL can come from an imported collection, and `open` would launch a file:// app.
+        if widgets::normalize_link(&state.config.auth_url).is_none() {
+            self.show_toast("Auth URL must be an http or https link");
             return;
         }
         let config = state.config.clone();
@@ -1725,6 +1773,7 @@ impl ApiClient {
         self.viewing_folder_id = Some(folder_id.to_string());
         self.editing_folder_desc = desc;
         if let Some(id) = self.selected_request_id.take() {
+            self.stash_response_for(&id);
             self.overview_return_request_id = Some(id);
         }
     }
@@ -1733,8 +1782,8 @@ impl ApiClient {
     pub(crate) fn close_folder_overview(&mut self) {
         self.viewing_folder_id = None;
         if let Some(id) = self.overview_return_request_id.take() {
-            if self.state.open_tabs.iter().any(|t| t.request_id == id) {
-                self.selected_request_id = Some(id);
+            if let Some(tab) = self.state.open_tabs.iter().find(|t| t.request_id == id) {
+                self.open_request(tab.folder_path.clone(), id);
             }
         }
     }
@@ -1811,6 +1860,15 @@ impl ApiClient {
         self.response_cache.insert(request_id.to_string(), snap);
     }
 
+    /// Stash for a tab that survived a bulk close, such as a pinned active tab.
+    fn stash_if_still_open(&mut self, request_id: Option<&str>) {
+        if let Some(id) = request_id {
+            if self.state.open_tabs.iter().any(|t| t.request_id == id) {
+                self.stash_response_for(id);
+            }
+        }
+    }
+
     /// Restore live response state from `response_cache` for the given
     /// request id, or clear everything if there's no cached entry.
     fn restore_response_for(&mut self, request_id: Option<&str>) {
@@ -1885,7 +1943,7 @@ impl ApiClient {
                     .map(|d| !d.url.is_empty() || !d.body.is_empty() || !d.headers.is_empty())
                     .unwrap_or(false);
                 if has_content {
-                    self.confirm_close_draft_idx = Some(idx);
+                    self.confirm_close_draft_id = Some(tab.request_id.clone());
                     return;
                 }
             }
@@ -1952,6 +2010,7 @@ impl ApiClient {
             return;
         }
         let keep_id = self.state.open_tabs[keep_idx].request_id.clone();
+        let outgoing_id = self.selected_request_id.clone();
         // Collect tabs to drop: everything except `keep_idx` and
         // anything pinned. Pinned tabs are preserved by design.
         let to_drop_draft_ids: Vec<String> = self
@@ -1976,14 +2035,22 @@ impl ApiClient {
             .find(|t| t.request_id == keep_id)
             .cloned()
         {
+            let switched = outgoing_id.as_deref() != Some(keep_id.as_str());
+            if switched {
+                self.stash_if_still_open(outgoing_id.as_deref());
+            }
             self.selected_folder_path = keep.folder_path;
             self.selected_request_id = Some(keep.request_id);
             self.load_request_for_editing();
+            if switched {
+                self.restore_response_for(Some(&keep_id));
+            }
         }
         self.abort_in_flight_if_tab_closed();
     }
 
     fn close_all_tabs(&mut self) {
+        let outgoing_id = self.selected_request_id.clone();
         // Discard drafts whose tabs are about to close — pinned tabs
         // (and their drafts) are preserved.
         let draft_ids: Vec<String> = self
@@ -2000,9 +2067,17 @@ impl ApiClient {
         } else {
             // Activate the first remaining (pinned) tab.
             let first = self.state.open_tabs[0].clone();
+            let switched = outgoing_id.as_deref() != Some(first.request_id.as_str());
+            if switched {
+                self.stash_if_still_open(outgoing_id.as_deref());
+            }
             self.selected_folder_path = first.folder_path;
             self.selected_request_id = Some(first.request_id);
             self.load_request_for_editing();
+            if switched {
+                let new_id = self.selected_request_id.clone();
+                self.restore_response_for(new_id.as_deref());
+            }
         }
         self.abort_in_flight_if_tab_closed();
     }
@@ -2089,6 +2164,8 @@ impl ApiClient {
             request_id: new_id.clone(),
             pinned: false,
         });
+        self.viewing_folder_id = None;
+        self.overview_return_request_id = None;
         self.selected_folder_path = vec![];
         self.selected_request_id = Some(new_id);
         self.scroll_active_tab_into_view = true;
@@ -2192,6 +2269,26 @@ impl ApiClient {
             .position(|t| &t.request_id == req_id)
     }
 
+    /// Tab, send, save and rename shortcuts stay off while any dialog or palette is up.
+    fn any_modal_open(&self) -> bool {
+        self.show_command_palette
+            || self.show_actions_palette
+            || self.show_env_modal
+            || self.show_settings_modal
+            || self.show_paste_modal
+            || self.show_runner_modal
+            || self.show_backup_modal
+            || self.show_sync_modal
+            || self.show_collection_settings_modal
+            || self.show_update_modal
+            || self.updating_in_progress
+            || self.show_about_modal
+            || self.export_secret_warning.is_some()
+            || self.save_draft_open
+            || self.confirm_close_draft_id.is_some()
+            || self.confirm_delete_folder_id.is_some()
+    }
+
     fn prune_stale_tabs(&mut self) {
         // Collect the data we need before the retain closure (so we don't
         // borrow `self.state.open_tabs` mutably at the same time).
@@ -2206,6 +2303,8 @@ impl ApiClient {
                     self.selected_folder_path = first.folder_path;
                     self.selected_request_id = Some(first.request_id);
                     self.load_request_for_editing();
+                    let new_id = self.selected_request_id.clone();
+                    self.restore_response_for(new_id.as_deref());
                 } else {
                     self.clear_selection();
                 }
@@ -2253,22 +2352,13 @@ impl ApiClient {
     }
 
     fn rename_request(&mut self, request_id: &str, new_name: String) {
-        fn go(folders: &mut Vec<Folder>, id: &str, name: &str) -> bool {
-            for f in folders {
-                for r in f.requests.iter_mut() {
-                    if r.id == id {
-                        r.name = name.to_string();
-                        return true;
-                    }
-                }
-                if go(&mut f.subfolders, id, name) {
-                    return true;
-                }
-            }
-            false
-        }
         let before = self.get_saved_request_by_id(request_id);
-        if go(&mut self.state.folders, request_id, &new_name) {
+        if rename_request_in(
+            &mut self.state.folders,
+            &mut self.state.drafts,
+            request_id,
+            &new_name,
+        ) {
             if let (Some(before), Some(after)) = (before, self.get_saved_request_by_id(request_id))
             {
                 self.track_saved_request_change(request_id, before, &after);
@@ -2321,6 +2411,10 @@ impl ApiClient {
             Ok(_) => match Self::load_state(&self.storage_path) {
                 LoadOutcome::Ok(state) => {
                     self.state = *state;
+                    self.viewing_folder_id = None;
+                    self.overview_return_request_id = None;
+                    self.response_cache.clear();
+                    self.saved_request_dirty_baselines.clear();
                     if let Some(tab) = restored_active_tab(
                         &self.state.open_tabs,
                         self.state.active_tab_id.as_deref(),
@@ -2333,6 +2427,8 @@ impl ApiClient {
                         self.selected_folder_path.clear();
                         self.selected_request_id = None;
                     }
+                    let new_id = self.selected_request_id.clone();
+                    self.restore_response_for(new_id.as_deref());
                     self.confirm_restore_backup_path = None;
                     self.show_backup_modal = false;
                     // A good restore replaces whatever startup couldn't
@@ -2450,7 +2546,11 @@ impl ApiClient {
     /// Drain macOS NSMenu events and map each item ID to an action.
     fn dispatch_macos_menu_events(&mut self) {
         use macos_menu as m;
-        for id in m::drain_events() {
+        let events = m::drain_events();
+        if self.any_modal_open() {
+            return;
+        }
+        for id in events {
             match id.as_str() {
                 m::MENU_NEW_REQUEST => self.new_draft_request(),
                 m::MENU_NEW_COLLECTION => {
@@ -2736,20 +2836,9 @@ impl eframe::App for ApiClient {
         // input" — so typing in a TextEdit, Body editor, or search
         // box isn't hijacked. When nothing's focused, ↑/↓ step
         // through the flat request list in the sidebar.
+        let modal_open = self.any_modal_open();
         let can_arrow_nav = !ctx.egui_wants_keyboard_input()
-            && !self.show_command_palette
-            && !self.show_actions_palette
-            && !self.show_env_modal
-            && !self.show_settings_modal
-            && !self.show_paste_modal
-            && !self.show_runner_modal
-            && !self.show_backup_modal
-            && !self.show_sync_modal
-            && !self.show_about_modal
-            && self.export_secret_warning.is_none()
-            && !self.save_draft_open
-            && self.confirm_close_draft_idx.is_none()
-            && self.confirm_delete_folder_id.is_none()
+            && !modal_open
             && self.renaming_request_id.is_none()
             && self.renaming_folder_id.is_none();
         if can_arrow_nav && arrow_up {
@@ -2758,7 +2847,7 @@ impl eframe::App for ApiClient {
         if can_arrow_nav && arrow_down {
             self.arrow_navigate_sidebar(true);
         }
-        if cmd_enter && self.selected_request_id.is_some() && !self.is_loading {
+        if cmd_enter && !modal_open && self.selected_request_id.is_some() && !self.is_loading {
             self.send_request();
         }
         // Cmd/Ctrl+F — Find in response body. Opens the inline search
@@ -2773,11 +2862,11 @@ impl eframe::App for ApiClient {
             self.body_search_focus_pending = true;
         }
         // Cmd+N — new request (cross-platform; macOS also fires via menu accelerator).
-        if cmd_n {
+        if cmd_n && !modal_open {
             self.new_draft_request();
         }
         // Cmd+W — close active tab.
-        if cmd_w {
+        if cmd_w && !modal_open {
             if let Some(req_id) = &self.selected_request_id {
                 let idx = self
                     .state
@@ -2790,7 +2879,7 @@ impl eframe::App for ApiClient {
             }
         }
         // Cmd+D — duplicate active tab.
-        if cmd_d {
+        if cmd_d && !modal_open {
             if let Some(req_id) = &self.selected_request_id {
                 let idx = self
                     .state
@@ -2819,7 +2908,7 @@ impl eframe::App for ApiClient {
         }
         // Cmd/Ctrl+S — drafts open the Save-draft modal; saved requests
         // clear their dirty indicator after writing the current state.
-        if cmd_s {
+        if cmd_s && !modal_open {
             if let Some(req_id) = self.selected_request_id.clone() {
                 if self.selected_folder_path.is_empty() {
                     if let Some(idx) = self
@@ -2838,7 +2927,7 @@ impl eframe::App for ApiClient {
             }
         }
         // F2 — rename the active request (VS Code / Finder convention)
-        if f2 && self.renaming_request_id.is_none() {
+        if f2 && !modal_open && self.renaming_request_id.is_none() {
             if let Some(id) = self.selected_request_id.clone() {
                 if let Some(req) = self.get_current_request() {
                     self.renaming_request_id = Some(id);
@@ -3063,8 +3152,8 @@ impl ApiClient {
             false
         }
         if go(&mut self.state.folders, folder_id) {
-            self.save_state();
             self.prune_stale_tabs();
+            self.save_state();
         }
     }
 
@@ -3905,5 +3994,110 @@ mod tests {
         assert_eq!(results[0], Some(AssertionResult::Pass));
         assert_eq!(results[1], None);
         assert_eq!(results[2], None);
+    }
+
+    #[test]
+    fn active_tab_to_persist_keeps_the_tab_hidden_behind_an_overview() {
+        assert_eq!(active_tab_to_persist(None, Some("x")).as_deref(), Some("x"));
+        assert_eq!(
+            active_tab_to_persist(Some("y"), Some("x")).as_deref(),
+            Some("y")
+        );
+        assert_eq!(active_tab_to_persist(None, None), None);
+    }
+
+    #[test]
+    fn tab_index_of_follows_the_draft_after_an_earlier_tab_closes() {
+        let mut open_tabs = vec![
+            tab(vec!["collection-a"], "saved", false),
+            tab(vec![], "draft-1", false),
+            tab(vec![], "draft-2", false),
+        ];
+        assert_eq!(tab_index_of(&open_tabs, "draft-1"), Some(1));
+
+        open_tabs.remove(0);
+
+        assert_eq!(tab_index_of(&open_tabs, "draft-1"), Some(0));
+        assert_eq!(tab_index_of(&open_tabs, "saved"), None);
+    }
+
+    #[test]
+    fn any_modal_open_checks_every_dialog_flag() {
+        let src = include_str!("main.rs");
+        let fields = &src[src.find("struct ApiClient {").unwrap()..];
+        let fields = &fields[..fields.find("\n}\n").unwrap()];
+        let gate = &src[src.find("fn any_modal_open(").unwrap()..];
+        let gate = &gate[..gate.find("\n    }\n").unwrap()];
+        let mut checked = 0;
+        for line in fields.lines() {
+            let Some((name, _)) = line.trim().split_once(':') else {
+                continue;
+            };
+            let is_dialog = (name.starts_with("show_")
+                && (name.ends_with("_modal") || name.ends_with("_palette")))
+                || (name.starts_with("confirm_") && name.ends_with("_id"))
+                || matches!(
+                    name,
+                    "save_draft_open" | "updating_in_progress" | "export_secret_warning"
+                );
+            if is_dialog {
+                checked += 1;
+                assert!(
+                    gate.contains(&format!("self.{name}")),
+                    "{name} is missing from any_modal_open"
+                );
+            }
+        }
+        assert_eq!(checked, 16);
+    }
+
+    #[test]
+    fn oauth_auth_url_must_be_http_or_https() {
+        assert!(widgets::normalize_link("https://example.com/authorize?x=1").is_some());
+        assert!(widgets::normalize_link("http://127.0.0.1:8080/auth").is_some());
+        assert!(widgets::normalize_link("file:///System/Applications/Calculator.app").is_none());
+        assert!(widgets::normalize_link("smb://host/share").is_none());
+    }
+
+    #[test]
+    fn rename_request_in_reaches_nested_requests_and_drafts() {
+        let mut folders = vec![Folder {
+            id: "root".to_string(),
+            name: "Root".to_string(),
+            requests: vec![],
+            subfolders: vec![Folder {
+                id: "child".to_string(),
+                name: "Child".to_string(),
+                requests: vec![sample_request("saved")],
+                subfolders: vec![],
+                description: String::new(),
+                sync: SyncConfig::default(),
+            }],
+            description: String::new(),
+            sync: SyncConfig::default(),
+        }];
+        let mut drafts = vec![sample_request("draft")];
+
+        assert!(rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "saved",
+            "Saved"
+        ));
+        assert!(rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "draft",
+            "Draft"
+        ));
+        assert!(!rename_request_in(
+            &mut folders,
+            &mut drafts,
+            "missing",
+            "X"
+        ));
+
+        assert_eq!(folders[0].subfolders[0].requests[0].name, "Saved");
+        assert_eq!(drafts[0].name, "Draft");
     }
 }
