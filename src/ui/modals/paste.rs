@@ -1,62 +1,65 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
     pub(crate) fn render_paste_modal(&mut self, ctx: &egui::Context) {
         if !self.show_paste_modal {
             return;
         }
-        let mut open = self.show_paste_modal;
         let mut do_import: Option<Request> = None;
-        egui::Window::new("Import from cURL")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(true)
-            .default_width(560.0)
-            .default_height(340.0)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.label(
-                    egui::RichText::new("Paste a cURL command below and click Import.")
-                        .color(muted())
-                        .size(12.0),
-                );
-                ui.add_space(6.0);
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.paste_curl_text)
-                        .code_editor()
-                        .desired_rows(10)
-                        .desired_width(f32::INFINITY)
-                        .hint_text(hint("curl -X POST 'https://api.example.com' -H 'Content-Type: application/json' -d '{\"k\":\"v\"}'")),
-                );
-                if !self.paste_error.is_empty() {
-                    ui.add_space(4.0);
-                    ui.label(egui::RichText::new(&self.paste_error).color(C_RED));
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
+        let mut do_cancel = false;
+        let mut import_clicked = false;
+        let t = tokens();
+        let can_import = !self.paste_curl_text.trim().is_empty();
+        let res = AppModal::new("paste_modal", "Import from cURL")
+            .subtitle("Paste a curl command; it becomes a new request")
+            .size(ModalSize::Md)
+            .show_with_footer(
+                ctx,
+                |ui, first| {
+                    let editor = ui.add(
+                        egui::TextEdit::multiline(&mut self.paste_curl_text)
+                            .code_editor()
+                            .background_color(t.sunken)
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY)
+                            .hint_text(hint("curl -X POST 'https://api.example.com' -H 'Content-Type: application/json' -d '{\"k\":\"v\"}'")),
+                    );
+                    if first {
+                        editor.request_focus();
+                    }
+                    if !self.paste_error.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&self.paste_error)
+                                .size(t.fs_caption)
+                                .color(t.danger),
+                        );
+                    }
+                },
+                |ui| {
                     if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new("Import")
-                                    .color(egui::Color32::WHITE)
-                                    .strong(),
-                            )
-                            .fill(accent())
-                            .min_size(egui::vec2(90.0, 28.0)),
-                        )
+                        .add_enabled(can_import, primary_button("Import").min_size(FOOTER_BUTTON))
                         .clicked()
                     {
-                        match curl::parse_curl(&self.paste_curl_text) {
-                            Ok(req) => do_import = Some(req),
-                            Err(e) => self.paste_error = e,
-                        }
+                        import_clicked = true;
                     }
-                    if ui.button("Cancel").clicked() {
-                        self.show_paste_modal = false;
+                    if ui
+                        .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                        .clicked()
+                    {
+                        do_cancel = true;
                     }
-                });
-            });
-        self.show_paste_modal = open;
+                },
+            );
+        if res.close_requested || do_cancel {
+            self.show_paste_modal = false;
+        }
+        if import_clicked {
+            match curl::parse_curl(&self.paste_curl_text) {
+                Ok(req) => do_import = Some(req),
+                Err(e) => self.paste_error = e,
+            }
+        }
 
         if let Some(mut req) = do_import {
             // Ensure we have a folder to put it in

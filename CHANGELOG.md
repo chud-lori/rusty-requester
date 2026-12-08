@@ -13,6 +13,9 @@ upgrades read old files cleanly.
 
 ## Unreleased
 
+### Changed
+- **Refreshed look:** Inter font, new theme colours, one shared dialog style, and restyled sidebar rows and tabs.
+
 ### Fixed
 - **Deleting a collection or folder now asks first.** A "Delete '<name>'?"
   dialog shows how many requests (including subfolders) will go. Cancel or

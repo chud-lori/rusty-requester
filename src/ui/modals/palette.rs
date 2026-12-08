@@ -59,143 +59,53 @@ impl ApiClient {
             }
         }
 
-        // Darken the background to draw focus.
-        // No dim backdrop — VS Code / Raycast / Spotlight all forgo
-        // one and rely on a shadowed floating panel to imply depth.
-        // Earlier attempts with an `alpha` overlay fought the palette
-        // for the same egui `Order::Middle` layer (dimming its content)
-        // and generally looked heavy.
-
-        let mut open = true;
-        egui::Window::new(
-            egui::RichText::new("COMMAND PALETTE")
-                .size(11.0)
-                .strong()
-                .color(muted()),
-        )
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .fixed_size(egui::vec2(560.0, 420.0))
-        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 80.0))
-        .frame(palette_frame(self.effective_theme()))
-        .show(ctx, |ui| {
-            let query_resp = ui.add(
-                egui::TextEdit::singleline(&mut self.palette_query)
-                    .hint_text(hint("Search requests by name, URL, or method…"))
-                    .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Body),
+        let t = tokens();
+        let resp = palette_modal("command_palette", ctx, |ui| {
+            let query_resp = palette_search(
+                ui,
+                &mut self.palette_query,
+                "Search requests by name, URL, or method…",
             );
             if self.palette_focus_pending {
                 self.palette_focus_pending = false;
                 query_resp.request_focus();
             }
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} result{}",
-                    matches.len(),
-                    if matches.len() == 1 { "" } else { "s" }
-                ))
-                .size(10.5)
-                .color(muted()),
-            );
-            ui.separator();
 
-            egui::ScrollArea::vertical()
-                .id_salt("palette_scroll")
-                .max_height(320.0)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for (i, m) in matches.iter().enumerate() {
-                        let is_sel = i == self.palette_selected;
-                        // Row height bumped from 34 → 44 so the
-                        // breadcrumb has breathing room. Previously the
-                        // secondary line sat flush against the bottom
-                        // edge of the selection fill.
-                        let (rect, resp) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), 44.0),
-                            egui::Sense::click(),
-                        );
-                        if ui.is_rect_visible(rect) {
-                            // Softer accent-tinted fill for selected
-                            // (translucent over the panel) plus a
-                            // thin accent bar on the left. The prior
-                            // `linear_multiply(0.18)` produced a dark
-                            // saturated red block that read as a
-                            // destructive state, not a selection.
-                            let bg = if is_sel {
-                                with_alpha(egui::Color32::from_rgb(206, 66, 43), 36)
-                            } else if resp.hovered() {
-                                elevated()
-                            } else {
-                                egui::Color32::TRANSPARENT
-                            };
-                            ui.painter()
-                                .rect_filled(rect, egui::CornerRadius::same(5), bg);
-                            if is_sel {
-                                let bar = egui::Rect::from_min_size(
-                                    rect.min,
-                                    egui::vec2(3.0, rect.height()),
-                                );
-                                ui.painter().rect_filled(
-                                    bar,
-                                    egui::CornerRadius {
-                                        nw: 5,
-                                        sw: 5,
-                                        ne: 0,
-                                        se: 0,
-                                    },
-                                    accent(),
-                                );
-                            }
-                            // Method
-                            let mc = method_color(&m.method);
-                            ui.painter().text(
-                                egui::pos2(rect.left() + 10.0, rect.top() + 11.0),
-                                egui::Align2::LEFT_TOP,
-                                format!("{}", m.method),
-                                egui::FontId::new(10.5, egui::FontFamily::Proportional),
-                                mc,
-                            );
-                            ui.painter().text(
-                                egui::pos2(rect.left() + 60.0, rect.top() + 8.0),
-                                egui::Align2::LEFT_TOP,
-                                &m.name,
-                                egui::FontId::new(13.0, egui::FontFamily::Proportional),
-                                text(),
-                            );
-                            ui.painter().text(
-                                egui::pos2(rect.left() + 60.0, rect.top() + 26.0),
-                                egui::Align2::LEFT_TOP,
-                                &m.breadcrumb,
-                                egui::FontId::new(10.5, egui::FontFamily::Proportional),
-                                muted(),
-                            );
-                        }
-                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                        if resp.clicked() {
-                            activate = Some((m.folder_path.clone(), m.request_id.clone()));
-                        }
-                    }
-                });
-
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                // Phosphor arrow glyphs — the bundled Inter font lacks
-                // U+2191 / U+2193 and used to render as "tofu" squares.
+            if matches.is_empty() {
                 ui.label(
-                    egui::RichText::new(format!(
-                        "{} {}  navigate    Enter  open    Esc  dismiss",
-                        egui_phosphor::regular::ARROW_UP,
-                        egui_phosphor::regular::ARROW_DOWN,
-                    ))
-                    .size(10.5)
-                    .color(muted()),
+                    egui::RichText::new(format!("No requests match \"{}\"", self.palette_query))
+                        .size(t.fs_body)
+                        .color(t.muted),
                 );
-            });
+            } else {
+                egui::ScrollArea::vertical()
+                    .id_salt("palette_scroll")
+                    .max_height(PALETTE_LIST_H)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let font = egui::FontId::proportional(t.fs_caption);
+                        let path_w = ui.available_width() * 0.45;
+                        for (i, m) in matches.iter().enumerate() {
+                            let path = elide(&m.collection, path_w, &font, ui);
+                            let row = ListRow {
+                                label: &m.name,
+                                leading: RowLeading::Method(&m.method),
+                                trailing: Some(&path),
+                                selected: i == self.palette_selected,
+                                indent: 0.0,
+                            };
+                            let resp = list_row(ui, row, egui::Sense::click())
+                                .on_hover_text(&m.breadcrumb);
+                            if resp.clicked() {
+                                activate = Some((m.folder_path.clone(), m.request_id.clone()));
+                            }
+                        }
+                    });
+            }
+            palette_hint(ui, "open");
         });
-        if !open {
+        if resp.backdrop_response.clicked() {
             self.show_command_palette = false;
         }
         if let Some((path, req_id)) = activate {
@@ -258,123 +168,47 @@ impl ApiClient {
             }
         }
 
-        // Dim backdrop matches the command palette for visual parity.
-        // See `render_command_palette` for why there's no backdrop.
-
-        let mut open = true;
-        egui::Window::new(
-            egui::RichText::new("ACTIONS")
-                .size(11.0)
-                .strong()
-                .color(muted()),
-        )
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .fixed_size(egui::vec2(560.0, 420.0))
-        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 80.0))
-        .frame(palette_frame(self.effective_theme()))
-        .show(ctx, |ui| {
-            let query_resp = ui.add(
-                egui::TextEdit::singleline(&mut self.actions_palette_query)
-                    .hint_text(hint("Run an action…"))
-                    .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Body),
-            );
+        let t = tokens();
+        let resp = palette_modal("actions_palette", ctx, |ui| {
+            let query_resp = palette_search(ui, &mut self.actions_palette_query, "Run an action…");
             if self.actions_palette_focus_pending {
                 self.actions_palette_focus_pending = false;
                 query_resp.request_focus();
             }
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} action{}",
-                    matches.len(),
-                    if matches.len() == 1 { "" } else { "s" }
-                ))
-                .size(10.5)
-                .color(muted()),
-            );
-            ui.separator();
 
-            egui::ScrollArea::vertical()
-                .id_salt("actions_palette_scroll")
-                .max_height(320.0)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for (i, a) in matches.iter().enumerate() {
-                        let is_sel = i == self.actions_palette_selected;
-                        let (rect, resp) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), 32.0),
-                            egui::Sense::click(),
-                        );
-                        if ui.is_rect_visible(rect) {
-                            // Match the command-palette treatment —
-                            // softer tint + left accent bar for
-                            // selection (was a saturated red block).
-                            let bg = if is_sel {
-                                with_alpha(egui::Color32::from_rgb(206, 66, 43), 36)
-                            } else if resp.hovered() {
-                                elevated()
-                            } else {
-                                egui::Color32::TRANSPARENT
-                            };
-                            ui.painter()
-                                .rect_filled(rect, egui::CornerRadius::same(5), bg);
-                            if is_sel {
-                                let bar = egui::Rect::from_min_size(
-                                    rect.min,
-                                    egui::vec2(3.0, rect.height()),
-                                );
-                                ui.painter().rect_filled(
-                                    bar,
-                                    egui::CornerRadius {
-                                        nw: 5,
-                                        sw: 5,
-                                        ne: 0,
-                                        se: 0,
-                                    },
-                                    accent(),
-                                );
-                            }
-                            ui.painter().text(
-                                egui::pos2(rect.left() + 14.0, rect.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                a.label(),
-                                egui::FontId::new(13.0, egui::FontFamily::Proportional),
-                                text(),
-                            );
-                            if let Some(sc) = a.shortcut() {
-                                ui.painter().text(
-                                    egui::pos2(rect.right() - 14.0, rect.center().y),
-                                    egui::Align2::RIGHT_CENTER,
-                                    sc,
-                                    egui::FontId::new(11.0, egui::FontFamily::Monospace),
-                                    muted(),
-                                );
-                            }
-                        }
-                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                        if resp.clicked() {
-                            activate = Some(**a);
-                        }
-                    }
-                });
-
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            if matches.is_empty() {
                 ui.label(
                     egui::RichText::new(format!(
-                        "{} {}  navigate    Enter  run    Esc  dismiss",
-                        egui_phosphor::regular::ARROW_UP,
-                        egui_phosphor::regular::ARROW_DOWN,
+                        "No actions match \"{}\"",
+                        self.actions_palette_query
                     ))
-                    .size(10.5)
-                    .color(muted()),
+                    .size(t.fs_body)
+                    .color(t.muted),
                 );
-            });
+            } else {
+                egui::ScrollArea::vertical()
+                    .id_salt("actions_palette_scroll")
+                    .max_height(PALETTE_LIST_H)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for (i, a) in matches.iter().enumerate() {
+                            let row = ListRow {
+                                label: a.label(),
+                                leading: RowLeading::Icon(action_icon(**a)),
+                                trailing: a.shortcut(),
+                                selected: i == self.actions_palette_selected,
+                                indent: 0.0,
+                            };
+                            if list_row(ui, row, egui::Sense::click()).clicked() {
+                                activate = Some(**a);
+                            }
+                        }
+                    });
+            }
+            palette_hint(ui, "run");
         });
-        if !open {
+        if resp.backdrop_response.clicked() {
             self.show_actions_palette = false;
         }
         if let Some(action) = activate {
@@ -390,9 +224,10 @@ struct PaletteEntry {
     request_id: String,
     name: String,
     method: HttpMethod,
-    /// "Personal / api-v2 / GET" — shown as the secondary line in
-    /// the palette so users see where the request lives.
+    /// "Personal / api-v2 · https://…", the row's hover text.
     breadcrumb: String,
+    /// "Personal / api-v2", the row's trailing caption.
+    collection: String,
     /// Lowercased haystack used by the fuzzy matcher (name + URL +
     /// method + breadcrumb concatenated). Cached so we don't
     /// re-allocate per keystroke.
@@ -426,6 +261,7 @@ fn walk_palette(
             name: r.name.clone(),
             method: r.method.clone(),
             breadcrumb: format!("{} · {}", breadcrumb, r.url),
+            collection: breadcrumb.clone(),
             haystack_lc: haystack,
         });
     }
@@ -461,48 +297,98 @@ fn fuzzy_contains(haystack: &str, needle: &str) -> bool {
     false
 }
 
-/// Frame styling for ⌘P / ⇧⌘P palette windows. Uses `elevated()`
-/// instead of the default `bg()` so the palette visibly floats above
-/// the darkened backdrop — without this they blend into the app
-/// chrome and look "greyed-out" rather than focused.
-fn palette_frame(theme: Theme) -> egui::Frame {
-    // VS Code / Raycast-style palette frame: sits directly on top of
-    // the unmodified UI (no backdrop), separated only by a slight
-    // elevation + subtle border + punchy drop shadow. Fill is a shade
-    // brighter-than-panel in dark mode, near-white in light.
-    let (fill, border) = match theme {
-        Theme::Dark => (
-            // `#252830` — one notch brighter than `elevated()` (#2A2D34)
-            // looks muddy against other dark chrome, so we nudge a
-            // touch cooler. This matches VS Code's "Quick Input" bg.
-            egui::Color32::from_rgb(37, 40, 48),
-            egui::Color32::from_rgb(60, 64, 72),
-        ),
-        Theme::Light => (
-            egui::Color32::from_rgb(253, 253, 254),
-            egui::Color32::from_rgb(208, 212, 220),
-        ),
-        Theme::Postman => (
-            egui::Color32::from_rgb(255, 255, 255),
-            egui::Color32::from_rgb(221, 221, 224),
-        ),
-    };
-    egui::Frame::NONE
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::same(14))
-        .shadow(egui::epaint::Shadow {
-            offset: [0, 10],
-            blur: 28,
-            spread: 0,
-            // Heavier shadow than a regular modal — the palette has
-            // no backdrop so the shadow alone carries the "floating"
-            // read.
-            color: egui::Color32::from_black_alpha(match theme {
-                Theme::Dark => 180,
-                Theme::Light => 80,
-                Theme::Postman => 60,
-            }),
+// Twelve 24px rows before the result list scrolls.
+const PALETTE_LIST_H: f32 = 12.0 * 24.0;
+
+/// Shared ⌘P / ⇧⌘P shell: no dim backdrop, so the shadow carries the depth.
+fn palette_modal(
+    id_salt: &str,
+    ctx: &egui::Context,
+    content: impl FnOnce(&mut egui::Ui),
+) -> egui::ModalResponse<()> {
+    let t = tokens();
+    let id = egui::Id::unique(id_salt);
+    let width = 560.0_f32.min(ctx.content_rect().width() - 48.0);
+    egui::Modal::new(id)
+        .backdrop_color(egui::Color32::TRANSPARENT)
+        .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 80.0)))
+        .frame(
+            egui::Frame::new()
+                .fill(t.panel)
+                .stroke(egui::Stroke::new(1.0_f32, t.divider))
+                .corner_radius(egui::CornerRadius::same(6))
+                .shadow(t.shadow)
+                .inner_margin(egui::Margin::same(8)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            content(ui);
         })
+}
+
+/// Search field with a leading magnifier on the `input` fill.
+fn palette_search(ui: &mut egui::Ui, query: &mut String, placeholder: &str) -> egui::Response {
+    let t = tokens();
+    egui::Frame::new()
+        .fill(t.input)
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS)
+                        .size(16.0)
+                        .color(t.muted),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(query)
+                        .hint_text(hint(placeholder))
+                        .frame(text_edit_no_frame())
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Body),
+                )
+            })
+            .inner
+        })
+        .inner
+}
+
+fn palette_hint(ui: &mut egui::Ui, enter_verb: &str) {
+    // Phosphor arrows: the bundled Inter lacks U+2191 / U+2193.
+    ui.label(
+        egui::RichText::new(format!(
+            "{} {}  navigate    Enter  {}    Esc  dismiss",
+            egui_phosphor::regular::ARROW_UP,
+            egui_phosphor::regular::ARROW_DOWN,
+            enter_verb,
+        ))
+        .size(tokens().fs_caption)
+        .color(tokens().muted),
+    );
+}
+
+fn action_icon(action: crate::actions::PaletteAction) -> &'static str {
+    use crate::actions::PaletteAction as A;
+    use egui_phosphor::regular as icon;
+    match action {
+        A::NewRequest => icon::PLUS,
+        A::DuplicateTab => icon::COPY,
+        A::CloseTab => icon::X,
+        A::TogglePin => icon::PUSH_PIN,
+        A::SaveDraft => icon::FLOPPY_DISK,
+        A::CopyAsCurl => icon::TERMINAL,
+        A::ToggleSnippetPanel => icon::CODE,
+        A::OpenEnvironments => icon::GLOBE_SIMPLE,
+        A::OpenSettings => icon::GEAR,
+        A::PasteCurl => icon::CLIPBOARD_TEXT,
+        A::OpenCollectionRunner => icon::PLAY,
+        A::OpenSync => icon::ARROWS_CLOCKWISE,
+        A::ImportCollection => icon::DOWNLOAD_SIMPLE,
+        A::CreateBackup => icon::ARCHIVE,
+        A::OpenBackups => icon::CLOCK_COUNTER_CLOCKWISE,
+        A::ExportJson | A::ExportYaml => icon::EXPORT,
+        A::ClearHistory => icon::TRASH,
+        A::ToggleSidebarHistory => icon::SIDEBAR,
+        A::ShowAbout => icon::INFO,
+    }
 }

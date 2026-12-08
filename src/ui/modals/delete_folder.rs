@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
     /// "Delete '<name>'?" confirmation before a collection or folder is removed.
@@ -35,41 +36,41 @@ pub(crate) fn folder_request_count(folder: &Folder) -> usize {
 
 /// `Some(true)` = Delete clicked, `Some(false)` = cancelled, `None` = still open.
 fn confirm_delete_folder_dialog(ctx: &egui::Context, name: &str, count: usize) -> Option<bool> {
+    let t = tokens();
     let mut choice = None;
-    let mut open = true;
-    egui::Window::new(format!("Delete '{}'?", name))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .fixed_size([380.0, 0.0])
-        .show(ctx, |ui| {
-            ui.add_space(4.0);
-            let requests = if count == 1 { "request" } else { "requests" };
-            ui.label(
-                egui::RichText::new(format!(
-                    "This deletes {} {}, including those in subfolders. This can't be undone.",
-                    count, requests
-                ))
-                .color(text())
-                .size(13.0),
-            );
-            ui.add_space(16.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let delete_btn = ui.add(
-                    egui::Button::new(egui::RichText::new("Delete").color(C_RED))
-                        .fill(egui::Color32::TRANSPARENT)
-                        .stroke(egui::Stroke::new(1.0_f32, C_RED)),
+    let title = format!("Delete '{}'?", name);
+    let res = AppModal::new("confirm_delete_folder", &title)
+        .size(ModalSize::Sm)
+        .dismiss_on_backdrop(true)
+        .show_with_footer(
+            ctx,
+            |ui, _first| {
+                let requests = if count == 1 { "request" } else { "requests" };
+                ui.label(
+                    egui::RichText::new(format!(
+                        "This deletes {} {}, including those in subfolders. This can't be undone.",
+                        count, requests
+                    ))
+                    .color(t.text)
+                    .size(t.fs_body),
                 );
-                if delete_btn.clicked() {
+            },
+            |ui| {
+                if ui
+                    .add(danger_button("Delete").min_size(FOOTER_BUTTON))
+                    .clicked()
+                {
                     choice = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui
+                    .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                    .clicked()
+                {
                     choice = Some(false);
                 }
-            });
-        });
-    if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            },
+        );
+    if res.close_requested {
         choice = Some(false);
     }
     choice

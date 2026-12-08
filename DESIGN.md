@@ -40,7 +40,7 @@ Source: `readme.md:101-105, 141-147`.
 The code comments carry the same voice: they record why a decision was made
 and what was tried and reverted, in plain sentences.
 Source: `src/main.rs:3442-3448` (the reverted macOS title bar note),
-`src/theme.rs:22-27` (why the accent was softened twice).
+`src/theme.rs:22-27` at `cedecae` (why the accent was softened twice).
 
 Copy for the site follows that voice: say what the thing does, show the
 command, name the limit. No superlatives, because the repo never uses any.
@@ -54,41 +54,55 @@ Dark (the app's default theme, `src/model.rs:593-599`):
 
 | Token | Value | Role | Source |
 |---|---|---|---|
-| canvas | `#121316` | page background | `src/theme.rs:11` |
-| surface | `#1B1D22` | cards, panels | `src/theme.rs:12` |
-| raised | `#272B32` | inputs, hover | `src/theme.rs:13` |
-| border | `#404652` | dividers | `src/theme.rs:14` |
-| text | `#F4F7FB` | body text | `src/theme.rs:21` |
-| muted | `#A4ACB9` | secondary text | `src/theme.rs:20` |
-| accent | `#E25C3E` | one interactive moment | `src/theme.rs:28` |
+| canvas | `#121316` | page background | `src/theme.rs` `DARK_TOKENS.canvas` |
+| surface | `#1B1D22` | cards, panels | `DARK_TOKENS.panel` |
+| raised | `#272B32` | inputs, hover | `DARK_TOKENS.input` |
+| border | `#404652` | dividers | `DARK_TOKENS.divider` |
+| text | `#F4F7FB` | body text | `DARK_TOKENS.text` |
+| muted | `#A4ACB9` | secondary text | `DARK_TOKENS.muted` |
+| accent | `#E25C3E` | one interactive moment | `DARK_TOKENS.accent` |
 
 Light (the app's "Paper Light" theme):
 
 | Token | Value | Role | Source |
 |---|---|---|---|
-| canvas | `#F1F3F6` | page background | `src/theme.rs:207` |
-| surface | `#FFFFFF` | cards, panels | `src/theme.rs:208` |
-| raised | `#F6F8FB` | inputs, hover | `src/theme.rs:209` |
-| border | `#DADFE6` | dividers | `src/theme.rs:210` |
-| text | `#1F2937` | body text | `src/theme.rs:211` |
-| muted | `#5C6472` | secondary text | deviation, see below |
-| accent | `#C43C28` | one interactive moment | `src/theme.rs:29` |
+| canvas | `#F1F3F6` | page background | `src/theme.rs` `LIGHT_TOKENS.canvas` |
+| surface | `#FFFFFF` | cards, panels | `LIGHT_TOKENS.panel` |
+| raised | `#F6F8FB` | inputs, hover | site only, see below |
+| border | `#DADFE6` | dividers | `LIGHT_TOKENS.divider` |
+| text | `#1F2937` | body text | `LIGHT_TOKENS.text` |
+| muted | `#5C6472` | secondary text | `LIGHT_TOKENS.muted` |
+| accent | `#C43C28` | one interactive moment | `LIGHT_TOKENS.accent` |
 
-One documented deviation: the app's light muted is `#6B7280`
-(`src/theme.rs:212`), which measures 4.35:1 on the `#F1F3F6` canvas and misses
-WCAG AA for normal text. The site darkens it to `#5C6472` (5.37:1). The app
-gets away with `#6B7280` because it paints muted text on white panels rather
-than on the canvas; a web page cannot rely on that.
+The app's light muted used to be `#6B7280`, which measures 4.35:1 on the
+`#F1F3F6` canvas and misses WCAG AA for normal text. The site darkened it to
+`#5C6472` (5.37:1), and the app now uses the same value, so the two agree.
+
+One remaining difference: the app's light input fill moved to `#EEF1F5`
+(`LIGHT_TOKENS.input`) because `#F6F8FB` measures 1.04:1 on white and the app
+draws inputs without a border. The site keeps `#F6F8FB` for its raised
+surfaces.
+
+Primary buttons in the app are filled with a deeper value than the accent,
+because white on the accent misses AA for button labels (3.60:1 on
+`#E25C3E`). The fill is `#C2482C` on Dark (4.93:1) and the accent itself,
+`#C43C28`, on Light (5.22:1). The accent keeps every other role: text, focus
+ring, caret, selection bar. Source: `accent_fill` in `src/theme.rs`.
 
 The accent is warm rust in both themes and exists because of the product name.
 The repo records that it was tuned twice: away from the saturated `#CE422B`
 that bled on dark, and away from a coral `#EF5350` that overshot into pink.
-Source: `src/theme.rs:22-29`.
+Source: `src/theme.rs:22-29` at `cedecae`.
 
 Two accent values are deliberately **not** carried onto the site: the per
-method colors (`src/theme.rs:15-19`) and the Postman blue
-(`src/theme.rs:34`). Both belong to the app's request UI, and importing them
+method colors (`m_get` to `m_patch` in `src/theme.rs`) and the Postman blue
+(`POSTMAN_TOKENS.accent`). Both belong to the app's request UI, and importing them
 would push the page past three colors with nothing to spend them on.
+
+The Postman blue `#3A82E6` was sampled from the live product, but white on it
+is 3.81:1 and it is 3.81:1 as text on white. The app keeps it for the focus
+ring, tab underline and selection bar, and uses `#2F6FCC` for accent text and
+the primary button fill (4.92:1).
 
 ## Typography
 
@@ -184,6 +198,9 @@ rather than guessed.
 5. **Is a brand typeface intended?** Nothing in the repo names one. The site
    uses system stacks by default. If a face is intended, name it and say
    whether self-hosting it is acceptable given the no-CDN constraint.
+   The app has since settled this for itself: it bundles Inter (variable,
+   used at weights 400, 500 and 600, with its OFL licence in `assets/`). The
+   site question stays open.
 
 6. **Is a Windows build planned?** The source carries
    `#[cfg(target_os = "windows")]` branches (`src/main.rs:3265`,
