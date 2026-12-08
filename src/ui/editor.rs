@@ -292,10 +292,8 @@ impl ApiClient {
                 let mut toggle_pin: Option<usize> = None;
                 let mut start_rename: Option<usize> = None;
                 let mut reorder: Option<(usize, usize)> = None;
-                let active_request_id = self
-                    .selected_request_id
-                    .clone()
-                    .or_else(|| self.state.active_tab_id.clone());
+                let shown_request_id = self.selected_request_id.clone();
+                let viewing_overview = self.viewing_folder_id.is_some();
 
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -351,8 +349,11 @@ impl ApiClient {
                                                 "(missing)".to_string(),
                                                 String::new(),
                                             ));
-                                            let is_active = active_request_id.as_deref()
-                                                == Some(tab.request_id.as_str());
+                                            let is_active = tab_is_active(
+                                                shown_request_id.as_deref(),
+                                                viewing_overview,
+                                                &tab.request_id,
+                                            );
                                             let is_renaming = self.rename_in_tab
                                                 && self.renaming_request_id.as_deref()
                                                     == Some(tab.request_id.as_str());
@@ -1921,8 +1922,7 @@ impl ApiClient {
                             ui.vertical(|ui| {
                                 ui.label(
                                     egui::RichText::new(&folder_snapshot.name)
-                                        .size(26.0)
-                                        .strong()
+                                        .font(font_semibold(tokens().fs_heading))
                                         .color(text()),
                                 );
                             });
@@ -1942,18 +1942,16 @@ impl ApiClient {
                             sub_count,
                             if sub_count == 1 { "" } else { "s" },
                         );
-                        ui.label(egui::RichText::new(stats).size(12.5).color(muted()));
+                        ui.label(
+                            egui::RichText::new(stats)
+                                .size(tokens().fs_caption)
+                                .color(muted()),
+                        );
                         ui.add_space(16.0);
 
                         // Description — editable multiline field. Auto-
                         // saves on every change; no "Save" button.
-                        ui.label(
-                            egui::RichText::new("DESCRIPTION")
-                                .size(10.5)
-                                .strong()
-                                .color(muted()),
-                        );
-                        ui.add_space(4.0);
+                        section_header(ui, "Description", None);
                         let desc_resp = egui::Frame::NONE
                             .fill(elevated())
                             .stroke(egui::Stroke::new(1.0_f32, border()))
@@ -1986,48 +1984,12 @@ impl ApiClient {
 
                         // Request list — click to jump into that request.
                         if !folder_snapshot.requests.is_empty() {
-                            ui.label(
-                                egui::RichText::new("REQUESTS")
-                                    .size(10.5)
-                                    .strong()
-                                    .color(muted()),
-                            );
-                            ui.add_space(6.0);
                             let path = folder_path_from_root(&self.state.folders, &folder_id)
                                 .unwrap_or_default();
-                            for req in &folder_snapshot.requests {
-                                let mc = method_color(&req.method);
-                                let (rect, resp) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), 28.0),
-                                    egui::Sense::click(),
-                                );
-                                if ui.is_rect_visible(rect) {
-                                    if resp.hovered() {
-                                        ui.painter().rect_filled(
-                                            rect,
-                                            egui::CornerRadius::same(5),
-                                            elevated(),
-                                        );
-                                    }
-                                    ui.painter().text(
-                                        egui::pos2(rect.left() + 8.0, rect.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        format!("{}", req.method),
-                                        egui::FontId::new(10.5, egui::FontFamily::Proportional),
-                                        mc,
-                                    );
-                                    ui.painter().text(
-                                        egui::pos2(rect.left() + 60.0, rect.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        &req.name,
-                                        egui::FontId::new(12.5, egui::FontFamily::Proportional),
-                                        text(),
-                                    );
-                                }
-                                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                                if resp.clicked() {
-                                    self.open_request(path.clone(), req.id.clone());
-                                }
+                            if let Some(i) = overview_request_rows(ui, &folder_snapshot.requests)
+                            {
+                                let id = folder_snapshot.requests[i].id.clone();
+                                self.open_request(path, id);
                             }
                         } else {
                             ui.label(
@@ -2043,6 +2005,30 @@ impl ApiClient {
                     });
             });
     }
+}
+
+/// Rows for the overview's request list; returns the index of the clicked row.
+fn overview_request_rows(ui: &mut egui::Ui, requests: &[Request]) -> Option<usize> {
+    section_header(ui, "Requests", None);
+    let mut clicked = None;
+    for (i, req) in requests.iter().enumerate() {
+        let row = ListRow {
+            label: &req.name,
+            leading: RowLeading::Method(&req.method),
+            trailing: None,
+            selected: false,
+            indent: 0.0,
+        };
+        if list_row(ui, row, egui::Sense::click()).clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
+}
+
+/// A tab looks active only while its request is the one on screen.
+fn tab_is_active(selected: Option<&str>, viewing_overview: bool, tab_id: &str) -> bool {
+    !viewing_overview && selected == Some(tab_id)
 }
 
 /// Count requests and subfolders recursively.
@@ -2112,4 +2098,103 @@ fn try_decode_jwt(token: &str) -> Option<(String, String)> {
     let header = decode_segment(parts[0])?;
     let payload = decode_segment(parts[1])?;
     Some((header, payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{overview_request_rows, tab_is_active};
+    use crate::model::Request;
+    use eframe::egui;
+
+    #[test]
+    fn tab_is_active_only_when_its_request_is_shown() {
+        assert!(tab_is_active(Some("a"), false, "a"));
+        assert!(!tab_is_active(Some("b"), false, "a"));
+        assert!(!tab_is_active(None, false, "a"));
+        assert!(!tab_is_active(Some("a"), true, "a"));
+    }
+
+    fn request(id: &str, name: &str) -> Request {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "name": name,
+            "method": "GET",
+            "url": name,
+            "body": "",
+        }))
+        .unwrap()
+    }
+
+    fn overview_frame(
+        ctx: &egui::Context,
+        requests: &[Request],
+        events: Vec<egui::Event>,
+    ) -> (Option<usize>, Vec<egui::epaint::ClippedShape>) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 300.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut clicked = None;
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                clicked = overview_request_rows(ui, requests);
+            });
+        });
+        out.textures_delta.clear();
+        (clicked, out.shapes)
+    }
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Rect)> {
+        shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some((
+                    t.galley.job.text.clone(),
+                    egui::Rect::from_min_size(t.pos, t.galley.size()),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn overview_rows_elide_long_urls_inside_the_panel() {
+        let ctx = egui::Context::default();
+        let long = format!("https://api.example.com/{}", "segment/".repeat(30));
+        let requests = [request("r1", &long)];
+        let (_, shapes) = overview_frame(&ctx, &requests, vec![]);
+        let texts = texts(&shapes);
+        assert!(texts.iter().any(|(t, _)| t == "Requests"));
+        assert!(texts.iter().any(|(t, _)| t == "GET"));
+        let (_, rect) = texts
+            .iter()
+            .find(|(t, _)| t.starts_with("https://") && t.ends_with('…'))
+            .expect("elided url");
+        assert!(rect.right() <= 300.0);
+    }
+
+    #[test]
+    fn clicking_an_overview_row_returns_its_index() {
+        let ctx = egui::Context::default();
+        let requests = [request("r1", "Users"), request("r2", "Health")];
+        let (_, shapes) = overview_frame(&ctx, &requests, vec![]);
+        let texts = texts(&shapes);
+        let (_, health) = texts.iter().find(|(t, _)| t == "Health").expect("row");
+        let pos = health.center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        overview_frame(&ctx, &requests, vec![egui::Event::PointerMoved(pos)]);
+        overview_frame(&ctx, &requests, vec![click(true)]);
+        let (clicked, _) = overview_frame(&ctx, &requests, vec![click(false)]);
+        assert_eq!(clicked, Some(1));
+    }
 }
