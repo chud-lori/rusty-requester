@@ -163,7 +163,9 @@ code.brk { white-space: normal; overflow-wrap: anywhere; }
   border-radius: var(--radius-s);
   padding: 2px 8px;
   margin-top: 10px;
+  text-decoration: none;
 }
+a.version:hover { border-color: var(--accent); }
 
 .theme-btn {
   min-height: 44px;
@@ -435,7 +437,7 @@ footer p { margin: 0 0 6px; }
     <div class="masthead-id">
       <h1>Rusty Requester</h1>
       <p class="lede">A native, offline API client built with Rust and <code>egui</code>. One binary, no bundled browser, no account.</p>
-      <span class="version mono">Documented at v0.28.4</span>
+      <a class="version mono" id="latest-version" href="https://github.com/chud-lori/rusty-requester/releases/latest">Latest release v0.30.3</a>
     </div>
     <button class="theme-btn" type="button" id="theme-toggle">
       <span id="theme-label">Switch theme</span>
@@ -1041,6 +1043,17 @@ make release</code></div>
   v.autoplay = true;
   v.play().catch(function () {});
 })();
+</script>
+<script>
+fetch("./latest.json", { cache: "no-store" })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (j) {
+    var a = document.getElementById("latest-version");
+    if (!a || !j || !j.tag || !j.release_url) return;
+    a.textContent = "Latest release " + j.tag;
+    a.href = j.release_url;
+  })
+  .catch(function () {});
 </script>
 </body>
 </html>
