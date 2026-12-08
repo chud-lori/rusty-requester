@@ -2303,6 +2303,7 @@ impl ApiClient {
         self.state.open_tabs.retain(|t| {
             find_request_info(&folders, &drafts, &t.folder_path, &t.request_id).is_some()
         });
+        retain_open_responses(&mut self.response_cache, &self.state.open_tabs);
         if let Some(rid) = self.selected_request_id.clone() {
             if !self.state.open_tabs.iter().any(|t| t.request_id == rid) {
                 if let Some(first) = self.state.open_tabs.first().cloned() {
