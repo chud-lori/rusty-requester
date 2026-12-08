@@ -74,7 +74,7 @@ impl ApiClient {
                                             egui_phosphor::regular::ARROW_UP,
                                             latest
                                         ))
-                                        .size(10.0)
+                                        .size(tokens().fs_caption)
                                         .strong()
                                         .color(tokens().on_accent),
                                     )
@@ -95,7 +95,7 @@ impl ApiClient {
                                     // the modal. Uses Phosphor X.
                                     let dismiss = egui::Button::new(
                                         egui::RichText::new(egui_phosphor::regular::X)
-                                            .size(10.0)
+                                            .size(tokens().fs_caption)
                                             .color(muted()),
                                     )
                                     .fill(egui::Color32::TRANSPARENT)
@@ -586,10 +586,13 @@ impl ApiClient {
         // Open state lives in `state.collapsed_folders`, not egui memory —
         // egui memory is per-session, which reopened every collection on launch.
         let persisted_open = !self.state.collapsed_folders.contains(&folder.id);
-        let mut header = egui::CollapsingHeader::new(
+        let right_edge = folder_row_right_edge(ui);
+        let mut header = folder_header(
+            ui,
             egui::RichText::new(format!("{}{}", name_prefix, header_text))
                 .font(font_medium(tokens().fs_body))
                 .color(text()),
+            right_edge,
         )
         .id_salt(&folder.id)
         .open(Some(persisted_open))
@@ -918,7 +921,6 @@ impl ApiClient {
             // bundled font on some systems (tofu rectangles) — use
             // Phosphor CHECK / X which we already ship.
             let header_rect = header_response.header_response.rect;
-            let right_edge = ui.max_rect().right();
             let rename_rect = egui::Rect::from_min_max(
                 egui::pos2(header_rect.left() + 25.0, header_rect.top()),
                 egui::pos2(right_edge - 4.0, header_rect.bottom()),
@@ -936,18 +938,8 @@ impl ApiClient {
                 egui::UiBuilder::new().max_rect(rename_rect.shrink2(egui::vec2(6.0, 1.0))),
             );
             child_ui.horizontal(|ui| {
-                let btn_size = egui::vec2(22.0, 22.0);
-                // Reserve space for the two action buttons, everything
-                // else goes to the TextEdit.
-                let edit_width = (rename_rect.width() - (btn_size.x * 2.0) - 12.0).max(80.0);
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut self.rename_folder_text)
-                        .desired_width(edit_width)
-                        .font(egui::TextStyle::Body)
-                        .text_color(text())
-                        .align(egui::Align2::LEFT_CENTER)
-                        .frame(text_edit_no_frame()),
-                );
+                let (response, confirm, cancel) =
+                    folder_rename_row(ui, &mut self.rename_folder_text);
                 // Same held-until-focused handoff as the request rename.
                 if self.folder_rename_focus_pending {
                     if response.has_focus() {
@@ -969,17 +961,11 @@ impl ApiClient {
                 } else if escape {
                     self.renaming_folder_id = None;
                 }
-                if ui
-                    .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::CHECK))
-                    .clicked()
-                {
+                if confirm {
                     self.rename_folder(&folder.id, self.rename_folder_text.clone());
                     self.renaming_folder_id = None;
                 }
-                if ui
-                    .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::X))
-                    .clicked()
-                {
+                if cancel {
                     self.renaming_folder_id = None;
                 }
             });
@@ -995,22 +981,10 @@ impl ApiClient {
             // Inline `+` (add request) and `...` (overflow menu) on the
             // right edge of the header — the toolbar pattern from Postman.
             // `header_rect` is tight to the text width, so we pin to the
-            // *ui's* right edge for the x position and use the header_rect
+            // row's right edge for the x position and use the header_rect
             // only for the y center.
             let header_rect = header_response.header_response.rect;
-            let right_edge = ui.max_rect().right();
-            let btn_size = egui::vec2(22.0, 22.0);
-            let plus_rect = egui::Rect::from_min_size(
-                egui::pos2(
-                    right_edge - btn_size.x - 4.0,
-                    header_rect.center().y - btn_size.y / 2.0,
-                ),
-                btn_size,
-            );
-            let dots_rect = egui::Rect::from_min_size(
-                egui::pos2(plus_rect.left() - btn_size.x - 2.0, plus_rect.top()),
-                btn_size,
-            );
+            let (plus_rect, dots_rect) = folder_action_rects(header_rect.center().y, right_edge);
 
             let plus_id = ui.scope_id().with(("folder_plus", &folder_id));
             let plus_resp = ui
@@ -1253,6 +1227,66 @@ impl ApiClient {
     }
 }
 
+/// Right edge for folder-row widgets; `max_rect` alone grows with any over-wide row.
+fn folder_row_right_edge(ui: &egui::Ui) -> f32 {
+    ui.max_rect().right().min(ui.clip_rect().right())
+}
+
+/// The "+" and "⋯" button rects on a folder header, pinned to `right_edge`.
+fn folder_action_rects(center_y: f32, right_edge: f32) -> (egui::Rect, egui::Rect) {
+    let btn_size = egui::vec2(22.0, 22.0);
+    let plus_rect = egui::Rect::from_min_size(
+        egui::pos2(right_edge - btn_size.x - 4.0, center_y - btn_size.y / 2.0),
+        btn_size,
+    );
+    let dots_rect = egui::Rect::from_min_size(
+        egui::pos2(plus_rect.left() - btn_size.x - 2.0, plus_rect.top()),
+        btn_size,
+    );
+    (plus_rect, dots_rect)
+}
+
+/// Folder header whose name is cut short with an ellipsis before the action buttons.
+fn folder_header<'a>(
+    ui: &egui::Ui,
+    label: egui::RichText,
+    right_edge: f32,
+) -> egui::CollapsingHeader<'a> {
+    let spacing = ui.spacing();
+    let text_left = ui.cursor().left() + spacing.indent;
+    let (_, dots_rect) = folder_action_rects(0.0, right_edge);
+    let max_w = (dots_rect.left() - spacing.icon_spacing - text_left).max(0.0);
+    egui::CollapsingHeader::new(egui::AtomExt::atom_max_width(label, max_w))
+}
+
+/// Folder rename field plus confirm and cancel buttons, sized to fit the row.
+fn folder_rename_row(ui: &mut egui::Ui, name: &mut String) -> (egui::Response, bool, bool) {
+    let btn_size = egui::vec2(22.0, 22.0);
+    let edit_width =
+        (ui.available_width() - 2.0 * (btn_size.x + ui.spacing().item_spacing.x)).max(80.0);
+    let response = ui.add(
+        egui::TextEdit::singleline(name)
+            .desired_width(edit_width)
+            .font(egui::TextStyle::Body)
+            .text_color(text())
+            .align(egui::Align2::LEFT_CENTER)
+            .frame(text_edit_no_frame()),
+    );
+    let (confirm, cancel) = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+            let confirm = ui
+                .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::CHECK))
+                .clicked();
+            let cancel = ui
+                .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::X))
+                .clicked();
+            (confirm, cancel)
+        })
+        .inner;
+    (response, confirm, cancel)
+}
+
 /// App icon beside a title-over-version column; `after_version` adds widgets on the version row.
 fn brand_header(
     ui: &mut egui::Ui,
@@ -1412,6 +1446,111 @@ mod brand_header_tests {
         assert!(
             (title - version).abs() <= 1.0,
             "title {title} vs version {version}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod folder_row_tests {
+    use eframe::egui;
+
+    fn run(
+        ctx: &egui::Context,
+        mut add: impl FnMut(&mut egui::Ui),
+    ) -> Vec<egui::epaint::ClippedShape> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::Panel::left("sidebar")
+                .exact_size(296.0)
+                .resizable(false)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| add(ui));
+                });
+        });
+        out.textures_delta.clear();
+        out.shapes
+    }
+
+    #[test]
+    fn folder_buttons_stay_inside_sidebar_with_long_name() {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let long = "Customer onboarding and identity verification endpoints v2 (staging)";
+        let names = [long, "Billing"];
+        let mut rows = Vec::new();
+        let mut shapes = Vec::new();
+        for _ in 0..2 {
+            rows.clear();
+            shapes = run(&ctx, |ui| {
+                for name in names {
+                    let right_edge = super::folder_row_right_edge(ui);
+                    let label = egui::RichText::new(name)
+                        .font(crate::theme::font_medium(crate::theme::tokens().fs_body));
+                    let header = super::folder_header(ui, label, right_edge)
+                        .id_salt(name)
+                        .show(ui, |_| {});
+                    let (plus, dots) = super::folder_action_rects(
+                        header.header_response.rect.center().y,
+                        right_edge,
+                    );
+                    rows.push((plus, dots, ui.clip_rect()));
+                }
+            });
+        }
+        for (i, (plus, dots, clip)) in rows.iter().enumerate() {
+            assert!(
+                plus.right() <= clip.right() && dots.left() >= clip.left(),
+                "folder {i}: plus {plus:?} dots {dots:?} clip {clip:?}"
+            );
+        }
+        let name_right = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text.starts_with("Customer") => {
+                    Some(t.visual_bounding_rect().right())
+                }
+                _ => None,
+            })
+            .expect("long folder name drawn");
+        assert!(
+            name_right <= rows[0].1.left(),
+            "name ends at {name_right}, dots start at {}",
+            rows[0].1.left()
+        );
+    }
+
+    #[test]
+    fn folder_rename_row_fits_its_rect() {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let mut name = "Customer onboarding".to_string();
+        let mut row = egui::Rect::NOTHING;
+        let mut bounds = egui::Rect::NOTHING;
+        run(&ctx, |ui| {
+            let rect = egui::Rect::from_min_size(
+                ui.cursor().min + egui::vec2(25.0, 0.0),
+                egui::vec2(240.0, 26.0),
+            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            row = child
+                .horizontal(|ui| super::folder_rename_row(ui, &mut name))
+                .response
+                .rect;
+            bounds = rect;
+        });
+        assert!(
+            row.right() <= bounds.right(),
+            "rename row right {} overshoots {}",
+            row.right(),
+            bounds.right()
         );
     }
 }
