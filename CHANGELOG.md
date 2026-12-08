@@ -18,6 +18,15 @@ upgrades read old files cleanly.
   Before, the tab stayed but the editor was replaced by the welcome screen.
 - **Sidebar rows have more room.** Requests and folders are 28px tall
   again, close to the spacing before 0.30.0.
+- **Collection overview matches the new look.** Long request URLs end in
+  "…" instead of running off the window.
+- **Tabs only look active when their request is on screen,** not on the
+  welcome screen or while a collection overview is open.
+- **Key/value tables line up.** Column labels sit over their fields, and
+  enabled and disabled rows start at the same place.
+- "No response yet" shows once, and the send shortcut reads "⌘ Enter" on
+  macOS.
+- The sidebar no longer repeats "Collections" under its tab.
 
 ## [0.30.0] — 2026-12-08
 
