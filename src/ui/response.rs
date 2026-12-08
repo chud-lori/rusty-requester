@@ -27,16 +27,6 @@ impl ApiClient {
             );
             ui.add_space(10.0);
 
-            if self.response_status.is_empty() {
-                ui.label(
-                    egui::RichText::new("No response yet")
-                        .size(12.5)
-                        .color(muted())
-                        .italics(),
-                );
-                return;
-            }
-
             if self.is_loading {
                 ui.add(egui::Spinner::new().size(14.0).color(accent()));
                 ui.label(
@@ -323,8 +313,11 @@ impl ApiClient {
             || !self.streaming_events.is_empty();
         let has_diff_snapshot = self.previous_response_text.is_some();
 
-        self.render_response_meta_row(ui);
-        ui.add_space(6.0);
+        // The empty state below already says there is no response yet.
+        if !self.response_status.is_empty() {
+            self.render_response_meta_row(ui);
+            ui.add_space(6.0);
+        }
 
         ui.horizontal(|ui| {
             let body_label = "Body".to_string();
@@ -745,9 +738,13 @@ impl ApiClient {
                         );
                         ui.add_space(4.0);
                         ui.label(
-                            egui::RichText::new("Shortcut: Cmd / Ctrl + Enter")
-                                .size(12.0)
-                                .color(muted()),
+                            egui::RichText::new(if cfg!(target_os = "macos") {
+                                "Shortcut: ⌘ Enter"
+                            } else {
+                                "Shortcut: Ctrl + Enter"
+                            })
+                            .size(12.0)
+                            .color(muted()),
                         );
                     });
                 });
