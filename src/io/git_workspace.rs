@@ -1482,8 +1482,7 @@ fn mask_oauth2_state(state: &OAuth2State) -> OAuth2State {
 
 fn write_json_file<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let mut file = fs::File::create(path)?;
-    serde_json::to_writer_pretty(&mut file, value)
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+    serde_json::to_writer_pretty(&mut file, value).map_err(io::Error::other)?;
     file.write_all(b"\n")?;
     file.sync_all()
 }

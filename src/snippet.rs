@@ -317,14 +317,14 @@ fn apply_search_highlight(
     let sections = std::mem::take(&mut job.sections);
     let text = job.text.clone();
     job.text.clear();
-    let bg = Color32::from_rgba_unmultiplied(206, 66, 43, 120); // rust-orange highlight
-    let active_bg = Color32::from_rgba_unmultiplied(239, 106, 69, 210);
+    let bg = crate::theme::with_alpha(Color32::from_rgb(206, 66, 43), 120); // rust-orange highlight
+    let active_bg = crate::theme::with_alpha(Color32::from_rgb(239, 106, 69), 210);
 
     // Sections and matches are both in text order — sweep with one
     // persistent match index instead of rescanning matches per section.
     let mut mi = 0usize;
     for sec in sections {
-        let (sec_start, sec_end) = (sec.byte_range.start, sec.byte_range.end);
+        let (sec_start, sec_end) = (sec.byte_range.start.0, sec.byte_range.end.0);
         let mut cursor = sec_start;
         while mi < matches.len() && matches[mi].1 <= sec_start {
             mi += 1;
@@ -918,7 +918,7 @@ mod tests {
             .sections
             .iter()
             .filter(|s| s.format.background != Color32::TRANSPARENT)
-            .map(|s| &job.text[s.byte_range.clone()])
+            .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
             .collect();
         assert_eq!(matched, "ame\": 1");
     }
@@ -929,12 +929,12 @@ mod tests {
         // find bar's counter — not per-section discovery order.
         let text = "{\"a\": \"xx\", \"b\": \"xx\"}";
         let job = build_json_layout_job_content_only_with_search_active(text, "xx", Some(1));
-        let active = Color32::from_rgba_unmultiplied(239, 106, 69, 210);
+        let active = crate::theme::with_alpha(Color32::from_rgb(239, 106, 69), 210);
         let active_text: String = job
             .sections
             .iter()
             .filter(|s| s.format.background == active)
-            .map(|s| &job.text[s.byte_range.clone()])
+            .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
             .collect();
         assert_eq!(active_text, "xx");
         // The second occurrence is the active one — it sits after "b".
@@ -942,7 +942,7 @@ mod tests {
             .sections
             .iter()
             .find(|s| s.format.background == active)
-            .map(|s| s.byte_range.start)
+            .map(|s| s.byte_range.start.0)
             .unwrap();
         assert!(job.text[..active_start].contains("\"b\""));
     }
@@ -960,7 +960,7 @@ mod tests {
             .sections
             .iter()
             .filter(|s| s.format.background != Color32::TRANSPARENT)
-            .map(|s| &job.text[s.byte_range.clone()])
+            .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
             .collect();
         assert_eq!(matched, vec!["istanbul"]);
     }
