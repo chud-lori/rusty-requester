@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 mod about;
 mod backup_modal;
+mod delete_folder;
 mod env;
 mod menu;
 mod palette;

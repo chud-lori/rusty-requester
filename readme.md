@@ -237,6 +237,26 @@ If you used the manual install, work around it once:
 
 You only need to do this once.
 
+### Privacy prompts on macOS (signing)
+
+macOS remembers an "Allow" for protected folders per code signature. An ad-hoc signed build gets a new signature every time, so the
+prompt comes back after each update. Builds signed with a fixed certificate
+keep the grant.
+
+To sign your own builds, create a free self-signed certificate once:
+
+```bash
+./scripts/macos-signing-cert.sh   # adds "Rusty Requester Local Signing" to your login keychain
+make app                          # signs with it; falls back to ad-hoc with a warning if missing
+```
+
+The first `make app` may ask to let `codesign` use the key: choose
+**Always Allow**. Release builds sign with the same certificate when the
+`MACOS_CERT_P12` and `MACOS_CERT_PASSWORD` secrets are set in CI.
+
+Keeping the sync folder outside the folders macOS protects avoids the
+prompt entirely.
+
 ### Uninstall
 
 The same one-liner in `UNINSTALL=1` mode removes the app and
@@ -272,7 +292,8 @@ make help       # list all targets
 ```
 
 Or use Cargo directly: `cargo run`, `cargo build --release`, `cargo test`.
-Requires **Rust 1.73+**, installed via [rustup.rs](https://rustup.rs).
+Requires **Rust 1.95+**, installed via [rustup.rs](https://rustup.rs) (`rustup update`;
+Homebrew: `brew upgrade rust`).
 
 ---
 

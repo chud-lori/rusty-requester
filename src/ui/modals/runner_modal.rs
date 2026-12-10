@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
     pub(crate) fn render_runner_modal(&mut self, ctx: &egui::Context) {
@@ -38,7 +39,6 @@ impl ApiClient {
             .as_ref()
             .map(|p| p.name.clone())
             .unwrap_or_else(|| "Choose preset".to_string());
-        let mut open = self.show_runner_modal;
         let mut run_requested = false;
         let mut cancel_requested = false;
         let mut export_csv_requested = false;
@@ -58,29 +58,27 @@ impl ApiClient {
         }
         let mut selected_result = self.runner_selected_result;
 
-        egui::Window::new("Collection Runner")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(true)
-            .default_width(780.0)
-            .default_height(560.0)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
+        let t = tokens();
+        let scope_label = self
+            .runner_scope_folder_id
+            .as_deref()
+            .and_then(|id| scope_options.iter().find(|o| o.id == id))
+            .map(|o| o.name.clone())
+            .unwrap_or_else(|| "All collections".to_string());
+        let res = AppModal::new("runner_modal", "Collection runner")
+            .subtitle(&scope_label)
+            .size(ModalSize::Lg)
+            .show_with_footer(
+                ctx,
+                |ui, _first| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(230.0);
-                        ui.label(
-                            egui::RichText::new("Scope")
-                                .size(11.0)
-                                .strong()
-                                .color(muted()),
-                        );
-                        ui.add_space(4.0);
-                        egui::Frame::none()
-                            .fill(elevated())
-                            .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(6.0)
-                            .inner_margin(egui::Margin::same(10.0))
+                        ui.set_width(220.0);
+                        section_header(ui, "Scope", None);
+                        egui::Frame::NONE
+                            .fill(t.sunken)
+                            .corner_radius(4)
+                            .inner_margin(egui::Margin::same(8))
                             .show(ui, |ui| {
                                 ui.add_enabled_ui(!runner_busy, |ui| {
                                     if ui
@@ -102,6 +100,8 @@ impl ApiClient {
                                         .max_height(150.0)
                                         .auto_shrink([false, true])
                                         .show(ui, |ui| {
+                                            ui.style_mut().wrap_mode =
+                                                Some(egui::TextWrapMode::Truncate);
                                             for option in &scope_options {
                                                 ui.horizontal(|ui| {
                                                     ui.add_space((option.depth as f32) * 12.0);
@@ -133,54 +133,39 @@ impl ApiClient {
                                         request_count,
                                         if request_count == 1 { "" } else { "s" }
                                     ))
-                                    .size(11.0)
+                                    .size(t.fs_caption)
                                     .color(muted()),
                                 );
                             });
 
-                        ui.add_space(12.0);
-                        ui.label(
-                            egui::RichText::new("Presets")
-                                .size(11.0)
-                                .strong()
-                                .color(muted()),
-                        );
-                        ui.add_space(4.0);
-                        egui::Frame::none()
-                            .fill(elevated())
-                            .stroke(egui::Stroke::new(1.0_f32, border()))
-                            .rounding(6.0)
-                            .inner_margin(egui::Margin::same(10.0))
+                        section_header(ui, "Presets", None);
+                        egui::Frame::NONE
+                            .fill(t.sunken)
+                            .corner_radius(4)
+                            .inner_margin(egui::Margin::same(8))
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(
                                         "Presets save scope, active environment selection, and data rows as shown. Data row values may include secrets.",
                                     )
-                                    .size(11.0)
+                                    .size(t.fs_caption)
                                     .color(muted()),
                                 );
                                 ui.add_space(6.0);
-                                ui.horizontal(|ui| {
-                                    ui.add(
-                                        egui::TextEdit::singleline(
-                                            &mut self.runner_preset_name_input,
-                                        )
-                                        .desired_width(130.0)
-                                        .hint_text(hint("Preset name")),
-                                    );
-                                    if ui
-                                        .add_enabled(
-                                            !runner_busy,
-                                            egui::Button::new("Save current"),
-                                        )
-                                        .on_hover_text(
-                                            "Saves the current scope, active environment id, and visible data rows",
-                                        )
-                                        .clicked()
-                                    {
-                                        save_preset_requested = true;
-                                    }
-                                });
+                                if field_with_button(
+                                    ui,
+                                    &mut self.runner_preset_name_input,
+                                    "Preset name",
+                                    !runner_busy,
+                                    "Save current",
+                                )
+                                .on_hover_text(
+                                    "Saves the current scope, active environment id, and visible data rows",
+                                )
+                                .clicked()
+                                {
+                                    save_preset_requested = true;
+                                }
 
                                 ui.add_space(6.0);
                                 egui::ComboBox::from_id_salt("runner_preset_picker")
@@ -224,45 +209,34 @@ impl ApiClient {
                                         }
                                     });
                                     ui.add_space(4.0);
-                                    ui.horizontal(|ui| {
-                                        ui.add(
-                                            egui::TextEdit::singleline(
-                                                &mut self.runner_preset_rename_input,
-                                            )
-                                            .desired_width(130.0)
-                                            .hint_text(hint("Rename preset")),
-                                        );
-                                        if ui
-                                            .add_enabled(!runner_busy, egui::Button::new("Rename"))
-                                            .clicked()
-                                        {
-                                            rename_preset_id = Some(preset.id.clone());
-                                        }
-                                    });
+                                    if field_with_button(
+                                        ui,
+                                        &mut self.runner_preset_rename_input,
+                                        "Rename preset",
+                                        !runner_busy,
+                                        "Rename",
+                                    )
+                                    .clicked()
+                                    {
+                                        rename_preset_id = Some(preset.id.clone());
+                                    }
                                     ui.add_space(4.0);
                                     ui.label(
                                         egui::RichText::new(runner_preset_summary(preset))
-                                            .size(11.0)
+                                            .size(t.fs_caption)
                                             .color(muted()),
                                     );
                                 } else if preset_options.is_empty() {
                                     ui.add_space(4.0);
                                     ui.label(
                                         egui::RichText::new("No presets saved")
-                                            .size(11.0)
+                                            .size(t.fs_caption)
                                             .color(muted()),
                                     );
                                 }
                             });
 
-                        ui.add_space(12.0);
-                        ui.label(
-                            egui::RichText::new("Data rows")
-                                .size(11.0)
-                                .strong()
-                                .color(muted()),
-                        );
-                        ui.add_space(4.0);
+                        section_header(ui, "Data rows", None);
                         ui.add(
                             egui::TextEdit::multiline(&mut self.runner_data_rows)
                                 .code_editor()
@@ -273,59 +247,23 @@ impl ApiClient {
                                 )),
                         );
                         ui.add_space(4.0);
-                        ui.label(egui::RichText::new(data_rows_label).size(11.0).color(muted()));
+                        ui.label(egui::RichText::new(data_rows_label).size(t.fs_caption).color(muted()));
 
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(
-                                    request_count > 0 && !runner_busy,
-                                    egui::Button::new(
-                                        egui::RichText::new("Run")
-                                            .color(egui::Color32::WHITE)
-                                            .strong(),
-                                    )
-                                    .fill(accent())
-                                    .min_size(egui::vec2(96.0, 30.0)),
-                                )
-                                .clicked()
-                            {
-                                run_requested = true;
-                            }
-                            if ui
-                                .add_enabled(
-                                    runner_busy,
-                                    egui::Button::new(
-                                        egui::RichText::new("Cancel").color(text()),
-                                    )
-                                    .fill(elevated())
-                                    .min_size(egui::vec2(82.0, 30.0)),
-                                )
-                                .clicked()
-                            {
-                                cancel_requested = true;
-                            }
-                        });
                         if request_count == 0 {
                             ui.add_space(4.0);
                             ui.label(
                                 egui::RichText::new("Create or import a collection to run it.")
-                                    .size(11.0)
+                                    .size(t.fs_caption)
                                     .color(muted()),
                             );
                         }
                     });
 
-                    ui.separator();
+                    ui.add_space(8.0);
 
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new("Results")
-                                    .size(11.0)
-                                    .strong()
-                                    .color(muted()),
-                            );
+                            ui.label(section_text("Results", None));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
@@ -349,7 +287,7 @@ impl ApiClient {
                                         .and_then(|index| self.runner_results.get(index))
                                         .is_some();
                                     if ui
-                                        .add_enabled(can_copy, egui::Button::new("Copy Summary"))
+                                        .add_enabled(can_copy, egui::Button::new("Copy summary"))
                                         .on_hover_text("Copy a secret-safe summary for the selected result")
                                         .clicked()
                                     {
@@ -367,7 +305,7 @@ impl ApiClient {
                             ui.add_space(3.0);
                             ui.label(
                                 egui::RichText::new(&self.runner_status)
-                                    .size(11.0)
+                                    .size(t.fs_caption)
                                     .color(muted()),
                             );
                         }
@@ -375,10 +313,11 @@ impl ApiClient {
 
                         egui::ScrollArea::both()
                             .id_salt("runner_results_scroll")
-                            .auto_shrink([false, false])
+                            .max_height(320.0)
+                            .auto_shrink([false, true])
                             .show(ui, |ui| {
                                 egui::Grid::new("runner_results_grid")
-                                    .striped(true)
+                                    .striped(false)
                                     .min_col_width(72.0)
                                     .spacing(egui::vec2(12.0, 6.0))
                                     .show(ui, |ui| {
@@ -427,11 +366,10 @@ impl ApiClient {
                                                     selected,
                                                     &row.request,
                                                 );
-                                                choose |= runner_result_cell(
-                                                    ui,
-                                                    selected,
-                                                    &row.method.to_string(),
-                                                );
+                                                choose |= method_tag(ui, &row.method)
+                                                    .interact(egui::Sense::click())
+                                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                    .clicked();
                                                 choose |=
                                                     runner_result_cell(ui, selected, &row.status);
                                                 choose |= runner_result_cell(
@@ -457,9 +395,31 @@ impl ApiClient {
                         }
                     });
                 });
-            });
+                },
+                |ui| {
+                    // While a run is going the main action becomes Stop.
+                    if runner_busy {
+                        if ui
+                            .add(secondary_button("Stop").min_size(FOOTER_BUTTON))
+                            .clicked()
+                        {
+                            cancel_requested = true;
+                        }
+                    } else if ui
+                        .add_enabled(
+                            request_count > 0,
+                            primary_button("Run").min_size(FOOTER_BUTTON),
+                        )
+                        .clicked()
+                    {
+                        run_requested = true;
+                    }
+                },
+            );
 
-        self.show_runner_modal = open;
+        if res.close_requested {
+            self.show_runner_modal = false;
+        }
         self.runner_selected_result = selected_result;
 
         if save_preset_requested {
@@ -914,23 +874,23 @@ fn runner_result_cell(ui: &mut egui::Ui, selected: bool, value: &str) -> bool {
 }
 
 fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
-    egui::Frame::none()
-        .fill(elevated())
-        .stroke(egui::Stroke::new(1.0_f32, border()))
-        .rounding(6.0)
-        .inner_margin(egui::Margin::same(10.0))
+    let t = tokens();
+    egui::Frame::NONE
+        .fill(t.sunken)
+        .corner_radius(4)
+        .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Result Detail")
-                        .size(11.0)
+                    egui::RichText::new("Result detail")
+                        .size(t.fs_caption)
                         .strong()
                         .color(muted()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new("body, headers, cookies, and extracted values hidden")
-                            .size(11.0)
+                            .size(t.fs_caption)
                             .color(muted()),
                     );
                 });
@@ -974,7 +934,7 @@ fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
                     ui.set_min_width(260.0);
                     ui.label(
                         egui::RichText::new("Assertions")
-                            .size(11.0)
+                            .size(t.fs_caption)
                             .strong()
                             .color(muted()),
                     );
@@ -984,26 +944,28 @@ fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
                     } else {
                         for assertion in &row.assertions {
                             let (label, color) = match assertion.outcome {
-                                runner_detail::RunnerAssertionOutcome::Pass => ("PASS", C_GREEN),
-                                runner_detail::RunnerAssertionOutcome::Fail => ("FAIL", C_RED),
-                                runner_detail::RunnerAssertionOutcome::Error => ("ERROR", C_ORANGE),
+                                runner_detail::RunnerAssertionOutcome::Pass => ("Pass", t.success),
+                                runner_detail::RunnerAssertionOutcome::Fail => ("Fail", t.danger),
+                                runner_detail::RunnerAssertionOutcome::Error => {
+                                    ("Error", t.warning)
+                                }
                             };
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(
                                     egui::RichText::new(label)
-                                        .font(egui::FontId::monospace(11.0))
+                                        .font(egui::FontId::monospace(t.fs_caption))
                                         .strong()
                                         .color(color),
                                 );
                                 ui.label(
                                     egui::RichText::new(format!("#{}", assertion.index + 1))
-                                        .font(egui::FontId::monospace(11.0))
+                                        .font(egui::FontId::monospace(t.fs_caption))
                                         .color(muted()),
                                 );
                                 if let Some(message) = &assertion.message {
                                     ui.label(
                                         egui::RichText::new(message)
-                                            .font(egui::FontId::monospace(11.0))
+                                            .font(egui::FontId::monospace(t.fs_caption))
                                             .color(text()),
                                     );
                                 }
@@ -1016,8 +978,8 @@ fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
 
                 ui.vertical(|ui| {
                     ui.label(
-                        egui::RichText::new("Extractor Misses")
-                            .size(11.0)
+                        egui::RichText::new("Extractor misses")
+                            .size(t.fs_caption)
                             .strong()
                             .color(muted()),
                     );
@@ -1028,7 +990,7 @@ fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
                         for miss in &row.extractor_misses {
                             ui.label(
                                 egui::RichText::new(miss)
-                                    .font(egui::FontId::monospace(11.0))
+                                    .font(egui::FontId::monospace(t.fs_caption))
                                     .color(text()),
                             );
                         }
@@ -1039,13 +1001,41 @@ fn render_runner_detail_panel(ui: &mut egui::Ui, row: &RunnerResultRow) {
 }
 
 fn runner_detail_kv(ui: &mut egui::Ui, label: &str, value: &str) {
-    ui.label(egui::RichText::new(label).size(11.0).color(muted()));
-    ui.label(
-        egui::RichText::new(if value.is_empty() { "-" } else { value })
-            .size(12.0)
-            .color(text()),
+    let t = tokens();
+    ui.label(egui::RichText::new(label).size(t.fs_caption).color(t.muted));
+    // Grid cells extend by default; an elided label shows the full value on hover.
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(if value.is_empty() { "-" } else { value })
+                .size(t.fs_body)
+                .color(text()),
+        )
+        .truncate(),
     );
     ui.end_row();
+}
+
+/// Text field sized to leave room for its trailing button, so the row fits its column.
+fn field_with_button(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    hint_text: &str,
+    enabled: bool,
+    label: &str,
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button = ui.add_enabled(enabled, egui::Button::new(label));
+            ui.add(
+                egui::TextEdit::singleline(value)
+                    .desired_width(ui.available_width())
+                    .hint_text(hint(hint_text)),
+            );
+            button
+        })
+        .inner
+    })
+    .inner
 }
 
 fn csv_cell(value: &str) -> String {
@@ -1073,5 +1063,92 @@ mod runner_report_tests {
         assert_eq!(csv_cell("=cmd|' /C calc'!A0"), "'=cmd|' /C calc'!A0");
         assert_eq!(csv_cell("+SUM(A1:A2)"), "'+SUM(A1:A2)");
         assert_eq!(csv_cell("@user"), "'@user");
+    }
+
+    /// Renders `body` in a fixed-width column for three frames; returns the column rect and shapes.
+    fn column(
+        width: f32,
+        mut body: impl FnMut(&mut egui::Ui),
+    ) -> (egui::Rect, egui::Context, Vec<egui::epaint::ClippedShape>) {
+        let ctx = egui::Context::default();
+        crate::theme::apply_style(&ctx, crate::model::Theme::Dark);
+        let mut rect = egui::Rect::NOTHING;
+        let mut shapes = vec![];
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                rect = ui
+                    .vertical(|ui| {
+                        ui.set_width(width);
+                        body(ui);
+                    })
+                    .response
+                    .rect;
+            });
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        (rect, ctx, shapes)
+    }
+
+    #[test]
+    fn preset_rows_fit_left_column() {
+        let mut name = String::new();
+        let (rect, _, _) = column(220.0, |ui| {
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, |ui| {
+                    field_with_button(ui, &mut name, "Preset name", true, "Save current");
+                    field_with_button(ui, &mut name, "Rename preset", true, "Rename");
+                });
+        });
+        assert_eq!(rect.width(), 220.0);
+    }
+
+    #[test]
+    fn detail_url_is_elided() {
+        let row = RunnerResultRow {
+            collection: "c".into(),
+            request: "r".into(),
+            request_name: "r".into(),
+            row_label: "1".into(),
+            method: HttpMethod::GET,
+            url: format!("https://example.com/{}", "segment/".repeat(40)),
+            status: "200".into(),
+            duration_ms: Some(1),
+            timing: runner_detail::RunnerTimingDetail {
+                prepare_ms: 0,
+                waiting_ms: 0,
+                download_ms: 0,
+                total_ms: 1,
+            },
+            assertions: vec![],
+            extracted_count: 0,
+            extractor_misses: vec![],
+            note: String::new(),
+        };
+        let (rect, ctx, shapes) = column(444.0, |ui| render_runner_detail_panel(ui, &row));
+        assert_eq!(rect.width(), 444.0);
+        let url: Vec<_> = shapes
+            .into_iter()
+            .filter(|s| {
+                matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text.starts_with("https://"))
+            })
+            .collect();
+        assert_eq!(url.len(), 1);
+        let right = ctx
+            .tessellate(url, 1.0)
+            .into_iter()
+            .filter_map(|p| match p.primitive {
+                egui::epaint::Primitive::Mesh(m) => Some(m),
+                _ => None,
+            })
+            .flat_map(|m| m.vertices)
+            .map(|v| v.pos.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            right <= rect.right(),
+            "url ink ends at {right}, column at {}",
+            rect.right()
+        );
     }
 }

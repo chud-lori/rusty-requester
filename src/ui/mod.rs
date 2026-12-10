@@ -5,6 +5,7 @@
 
 pub mod collection_settings;
 pub mod editor;
+pub mod modal;
 pub mod modals;
 pub mod response;
 pub mod settings;

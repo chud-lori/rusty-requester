@@ -11,6 +11,95 @@ releases (everything below) shipped a lot of stuff fast and made
 breaking-format changes only when guarded by `#[serde(default)]`, so
 upgrades read old files cleanly.
 
+## [0.30.3] — 2026-12-08
+
+### Fixed
+- **New and duplicated tabs keep your last response.** Opening a new request
+  or duplicating a tab no longer wipes the response on the tab you left.
+- "Close all" and "Close others" leave a collection overview and show the tab
+  they select, and the responses of the closed tabs are freed.
+- Restoring a backup stops a request that is still sending for a tab the
+  backup does not have.
+- Cmd+P, Cmd+Shift+P, Cmd+K and Cmd+F wait while a dialog is open.
+- The code snippet panel can no longer grow so wide that it squeezes the URL
+  bar, and the collection settings fields fit inside narrow windows.
+
+## [0.30.2] — 2026-12-08
+
+### Fixed
+- **No more lost edits or wrong requests.** Closing a collection overview
+  reloads the request you had open, and adding a subfolder or deleting a
+  request in another folder no longer stops your edits from saving.
+- **Dialogs keep track of the right tab.** Closing a tab with Cmd+W while
+  "Save changes?" is open can no longer make "Don't save" delete a different
+  draft. Keyboard shortcuts and menu items wait while any dialog is open.
+- Renaming an "Untitled" draft tab works, and clicking away keeps the name.
+- After deleting a request or folder, the next launch no longer opens a
+  "(missing)" tab. "Close all" and "Close others" show the right response.
+- **Nothing runs off the right edge.** The params and headers table, the
+  request tab row and the test tables no longer push the response icons past
+  the window edge.
+- Long collection names no longer push the sidebar buttons out of view, and
+  long dialog titles, URLs and errors are shortened or wrapped.
+- Line numbers in the body, JSON view and code snippet stay on their lines,
+  and Find scrolls to the right place in long responses.
+- Status colours, JSON values and the Send button are readable on the Light
+  and Postman themes.
+
+### Security
+- "Get New Token" only opens http and https links from a collection.
+
+## [0.30.1] — 2026-12-08
+
+### Fixed
+- **Closing a collection overview brings back the request you had open.**
+  Before, the tab stayed but the editor was replaced by the welcome screen.
+- **Sidebar rows have more room.** Requests and folders are 28px tall
+  again, close to the spacing before 0.30.0.
+- **Collection overview matches the new look.** Long request URLs end in
+  "…" instead of running off the window.
+- **Tabs only look active when their request is on screen,** not on the
+  welcome screen or while a collection overview is open.
+- **Key/value tables line up.** Column labels sit over their fields, and
+  enabled and disabled rows start at the same place.
+- "No response yet" shows once, and the send shortcut reads "⌘ Enter" on
+  macOS.
+- The sidebar no longer repeats "Collections" under its tab.
+
+## [0.30.0] — 2026-12-08
+
+### Changed
+- **Refreshed look.** Inter is the UI font in every theme, with new theme
+  colours, flatter surfaces and sharper text. Every dialog now shares one
+  style: the app behind dims, the title sits on the left, and there is no
+  resize grip. Sidebar rows, section headers and tabs are restyled to match.
+- **Easier to read.** Button labels, placeholders, muted text and the PUT,
+  DELETE and PATCH colours now meet 4.5:1 contrast. On the Light and
+  Postman themes, the Environments and Settings titles are readable again.
+- **Environments** has a proper empty state and no longer grows past the
+  window edge.
+- Building from source now needs Rust 1.95 or newer.
+
+### Security
+- **Update check validates the version tag.** The tag read from the
+  update metadata must look like `vX.Y.Z` before it is used, so a
+  malformed tag can no longer reach the update script.
+- **serde_json 1.0.157** fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+### Fixed
+- **Deleting a collection or folder now asks first.** A "Delete '<name>'?"
+  dialog shows how many requests (including subfolders) will go. Cancel or
+  Escape keeps everything; Enter does not confirm.
+
+## [0.29.8] — 2026-12-07
+
+### Fixed
+- **macOS stops re-asking for folder access after every update.** The app
+  is now signed with a stable identity (`com.rustyrequester.app` plus a
+  self-signed certificate), so an "Allow" for protected
+  folders carries over to new versions. You'll be asked one last time
+  after this update.
+
 ## [0.29.7] — 2026-10-13
 
 ### Changed
