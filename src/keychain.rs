@@ -77,7 +77,7 @@ pub fn resolve_secrets(state: &mut AppState) {
 }
 
 /// Sync secret values into the credential store and return the sanitized
-/// state to serialize — externalized values are blanked so only a reference
+/// state to serialize: externalized values are blanked so only a reference
 /// reaches `data.json`.
 pub fn persist_secrets(state: &mut AppState) -> AppState {
     persist_secrets_with(&Keyring, state)

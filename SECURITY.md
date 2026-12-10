@@ -48,14 +48,14 @@ threat model, stated plainly.
   someone has shell access as your user, they can read it. See the
   *Security note* in the [readme Quickstart](./readme.md#-quickstart).
   You can move individual environment-variable values out of this file
-  into the OS credential store — see *Keychain-backed secrets* below.
+  into the OS credential store (see *Keychain-backed secrets* below).
 
 ### Keychain-backed secrets
 
 Mark an environment variable secret (the lock toggle in the Environments
 editor) and its value moves from `data.json` into the OS credential store
-— Keychain on macOS, Secret Service on Linux, Credential Manager on
-Windows — the next time the app saves. The file then keeps only the
+(Keychain on macOS, Secret Service on Linux, Credential Manager on
+Windows) the next time the app saves. The file then keeps only the
 `secret` flag and an opaque reference (`secret_ref`); the value itself is
 never written to disk and is never logged or included in exports or code
 snippets.
@@ -74,7 +74,7 @@ you:
   rest, not a sandbox.
 - **Degrades, never loses.** If no credential store is available (headless
   Linux with no Secret Service, a locked keychain), the value stays in
-  `data.json` exactly as before — portable, offline usage still works.
+  `data.json` exactly as before, so portable, offline usage still works.
   If a referenced entry is later missing, the field is left empty for you
   to re-enter rather than the app crashing.
 - **Supply chain on our deps.** Rust isn't magic. A compromised

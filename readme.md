@@ -319,7 +319,7 @@ All edits auto-save to a single local JSON file. Nothing leaves your machine:
 > with, and consider symlinking it onto an encrypted volume if your
 > setup warrants it. To keep a value out of the file entirely, mark the
 > environment variable secret (the lock toggle in the Environments
-> editor) and it moves into the OS credential store instead — see
+> editor) and it moves into the OS credential store instead; see
 > *Keychain-backed secrets* in [`SECURITY.md`](./SECURITY.md).
 
 ### Useful shortcuts

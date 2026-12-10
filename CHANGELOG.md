@@ -16,7 +16,7 @@ upgrades read old files cleanly.
 ### Added
 - **Keychain-backed secret env vars.** Mark an environment variable
   secret with the lock toggle in the Environments editor and its value
-  moves out of `data.json` into the OS credential store — Keychain on
+  moves out of `data.json` into the OS credential store: Keychain on
   macOS, Secret Service on Linux, Credential Manager on Windows (via the
   `keyring` crate). The file keeps only the `secret` flag and an opaque
   reference; the value is never written to disk, logged, or included in
