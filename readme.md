@@ -363,8 +363,8 @@ with `--env`, feed `--data rows.csv` (or `.json`) for one iteration per
 row, and write `--report-json`, `--report-csv`, and/or `--report-html`.
 Exit status is governed by `--fail-on` (`any` default, `assertions`,
 `requests`, `none`); reports and stdout carry the same redaction as the
-GUI runner — no secrets, response bodies, headers, or full query
-strings. Exit `2` means a usage or workspace error, distinct from a
+GUI runner: no secrets, response bodies, headers, assertion messages,
+or full query strings. Exit `2` means a usage or workspace error, distinct from a
 `1` test failure.
 
 ```yaml
@@ -374,9 +374,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo install rusty-requester
+      - run: curl -fsSL https://raw.githubusercontent.com/chud-lori/rusty-requester/main/install.sh | bash
       - run: |
-          rusty-requester run "API/Smoke" \
+          ~/.local/bin/rusty-requester run "API/Smoke" \
             --workspace ./data.json \
             --env Staging \
             --report-json report.json \

@@ -290,11 +290,15 @@ fn find_folder_id(folders: &[Folder], scope: &str) -> Option<String> {
 /// synthetic folder named after its collection path so the engine runs
 /// exactly one request while reports still show where it lives.
 fn find_request_wrapper(folders: &[Folder], scope: &str) -> Option<Folder> {
-    fn by_id(folders: &[Folder], path: &mut Vec<String>, id: &str) -> Option<(Vec<String>, usize)> {
+    fn by_id(
+        folders: &[Folder],
+        path: &mut Vec<String>,
+        id: &str,
+    ) -> Option<(Vec<String>, crate::model::Request)> {
         for f in folders {
             path.push(f.name.clone());
-            if let Some(pos) = f.requests.iter().position(|r| r.id == id) {
-                return Some((path.clone(), pos));
+            if let Some(request) = f.requests.iter().find(|r| r.id == id) {
+                return Some((path.clone(), request.clone()));
             }
             if let Some(found) = by_id(&f.subfolders, path, id) {
                 return Some(found);
@@ -313,9 +317,8 @@ fn find_request_wrapper(folders: &[Folder], scope: &str) -> Option<Folder> {
     };
 
     let mut path = Vec::new();
-    if let Some((found_path, pos)) = by_id(folders, &mut path, scope) {
-        let folder = folder_at(folders, &found_path)?;
-        return Some(wrap(&found_path, folder.requests[pos].clone()));
+    if let Some((found_path, request)) = by_id(folders, &mut path, scope) {
+        return Some(wrap(&found_path, request));
     }
 
     let segments: Vec<&str> = scope.split('/').map(|s| s.trim()).collect();
@@ -329,16 +332,6 @@ fn find_request_wrapper(folders: &[Folder], scope: &str) -> Option<Folder> {
             .collect::<Vec<_>>(),
         request.clone(),
     ))
-}
-
-fn folder_at<'a>(folders: &'a [Folder], names: &[String]) -> Option<&'a Folder> {
-    let (head, rest) = names.split_first()?;
-    let folder = folders.iter().find(|f| &f.name == head)?;
-    if rest.is_empty() {
-        Some(folder)
-    } else {
-        folder_at(&folder.subfolders, rest)
-    }
 }
 
 fn folder_by_names<'a>(folders: &'a [Folder], names: &[&str]) -> Option<&'a Folder> {
@@ -382,12 +375,11 @@ struct ReportRow {
     assertions: Vec<ReportAssertion>,
 }
 
+/// Assertion messages quote response values, so reports keep only the outcome.
 #[derive(Serialize)]
 struct ReportAssertion {
     index: usize,
     outcome: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
 }
 
 fn build_report(result: &runner::CollectionRunResult) -> Report {
@@ -426,7 +418,6 @@ fn report_row(row: &RunnerResultRow) -> ReportRow {
             .map(|a| ReportAssertion {
                 index: a.index,
                 outcome: outcome_label(&a.outcome),
-                message: a.message.clone(),
             })
             .collect(),
     }
@@ -737,6 +728,19 @@ mod tests {
     }
 
     #[test]
+    fn resolves_request_by_id_under_duplicate_folder_names() {
+        let folders = vec![
+            folder("one", "API", vec![request("a", "First")], vec![]),
+            folder("two", "API", vec![request("b", "Second")], vec![]),
+        ];
+
+        match resolve_scope(&folders, Some("b"), ScopeKind::Request).unwrap() {
+            ResolvedScope::Request(wrapper) => assert_eq!(wrapper.requests[0].id, "b"),
+            _ => panic!("expected request scope"),
+        }
+    }
+
+    #[test]
     fn missing_scope_runs_everything() {
         assert!(matches!(
             resolve_scope(&[], None, ScopeKind::Folder).unwrap(),
@@ -790,6 +794,10 @@ mod tests {
         assert_eq!(row["assertions"][0]["outcome"], "fail");
         let url = row["url"].as_str().unwrap();
         assert!(!url.contains("secret"), "url must be redacted: {}", url);
+        assert!(
+            !json.contains("got 500"),
+            "assertion messages must be omitted"
+        );
     }
 
     #[test]
