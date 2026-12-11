@@ -122,7 +122,7 @@ impl ApiClient {
                         match tab {
                             EnvTab::Variables => {
                                 let mut vars = self.state.environments[idx].variables.clone();
-                                if render_kv_table(ui, "", &mut vars, false) {
+                                if render_kv_table(ui, "", &mut vars, false, true) {
                                     self.state.environments[idx].variables = vars;
                                     self.save_state();
                                 }
@@ -438,6 +438,8 @@ fn render_env_diff_group(
                                         key: entry.key.clone(),
                                         value: source.value.clone(),
                                         description: format!("Added from {}", source_name),
+                                        secret: false,
+                                        secret_ref: String::new(),
                                     },
                                 ));
                             }

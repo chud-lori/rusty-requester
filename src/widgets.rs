@@ -27,6 +27,8 @@ pub fn substitute_kvs(rows: &[KvRow], env: Option<&Environment>) -> Vec<KvRow> {
             key: substitute_vars(&r.key, env),
             value: substitute_vars(&r.value, env),
             description: r.description.clone(),
+            secret: r.secret,
+            secret_ref: r.secret_ref.clone(),
         })
         .collect()
 }
@@ -297,6 +299,7 @@ pub fn render_kv_table(
     title: &str,
     rows: &mut Vec<KvRow>,
     show_description: bool,
+    show_secret: bool,
 ) -> bool {
     let mut changed = false;
 
@@ -319,6 +322,9 @@ pub fn render_kv_table(
     let handle_w = 14.0;
     let toggle_size = 16.0;
     let del_w = 28.0;
+    // Lock toggle column, present only for tables that back values with the
+    // OS credential store (environment variables).
+    let secret_w = if show_secret { 22.0 } else { 0.0 };
     let key_w = avail.mul_add(0.28, 0.0).clamp(150.0, 240.0);
     let row_h = 26.0;
     let cell_pad = 8.0;
@@ -330,8 +336,19 @@ pub fn render_kv_table(
     let usable = avail - right_margin;
     // Every cell after the handle also pays item_spacing, and the row frame margin sits on both sides.
     let gap = ui.spacing().item_spacing.x;
-    let cells =
-        usable - handle_w - toggle_size - key_w - del_w - f32::from(row_margin_x) * 2.0 - gap;
+    let secret_cell = if show_secret {
+        secret_w + cell_pad + gap
+    } else {
+        0.0
+    };
+    let cells = usable
+        - handle_w
+        - toggle_size
+        - key_w
+        - del_w
+        - secret_cell
+        - f32::from(row_margin_x) * 2.0
+        - gap;
     let (val_w, desc_w) = if show_description {
         let total = (cells - (cell_pad + gap) * 4.0).max(200.0);
         (total * 0.55, total * 0.45)
@@ -589,7 +606,7 @@ pub fn render_kv_table(
                                     hint("")
                                 })
                                 .text_color(text_color)
-                                .password(sensitive_value)
+                                .password(sensitive_value || row.secret)
                                 .frame(text_edit_no_frame()),
                         );
                         if val_resp.changed() {
@@ -618,6 +635,42 @@ pub fn render_kv_table(
                                 changed = true;
                             }
                             row_has_focus |= desc_resp.has_focus();
+                        }
+
+                        if show_secret {
+                            ui.add_space(cell_pad);
+                            if is_last_blank {
+                                ui.add_space(secret_w);
+                            } else {
+                                let lock_label = if row.secret {
+                                    egui_phosphor::regular::LOCK
+                                } else {
+                                    egui_phosphor::regular::LOCK_OPEN
+                                };
+                                let lock_resp = ui
+                                    .add_sized(
+                                        [secret_w, row_h],
+                                        egui::Button::new(
+                                            egui::RichText::new(lock_label).size(11.0).color(
+                                                if row.secret { accent() } else { border() },
+                                            ),
+                                        )
+                                        .fill(egui::Color32::TRANSPARENT)
+                                        .stroke(egui::Stroke::NONE)
+                                        .corner_radius(egui::CornerRadius::same(5)),
+                                    )
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .on_hover_text(if row.secret {
+                                        "Stored in the system keychain"
+                                    } else {
+                                        "Store this value in the system keychain"
+                                    });
+                                row_has_focus |= lock_resp.has_focus();
+                                if lock_resp.clicked() {
+                                    row.secret = !row.secret;
+                                    changed = true;
+                                }
+                            }
                         }
 
                         ui.add_space(cell_pad);
@@ -2120,7 +2173,7 @@ mod tests {
         let mut changed = false;
         let mut out = ctx.run_ui(input, |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                changed = super::render_kv_table(ui, "Params", rows, true);
+                changed = super::render_kv_table(ui, "Params", rows, true, false);
             });
         });
         out.textures_delta.clear();
@@ -2147,7 +2200,13 @@ mod tests {
                     egui::CentralPanel::default().show(ui, |ui| {
                         ui.allocate_ui(egui::vec2(width, 500.0), |ui| {
                             let right = ui.max_rect().right();
-                            super::render_kv_table(ui, "Params", &mut rows, show_description);
+                            super::render_kv_table(
+                                ui,
+                                "Params",
+                                &mut rows,
+                                show_description,
+                                false,
+                            );
                             overflow = ui.min_rect().right() - right;
                         });
                     });
@@ -2187,6 +2246,8 @@ mod tests {
             key: k.to_string(),
             value: format!("{}-v", k),
             description: String::new(),
+            secret: false,
+            secret_ref: String::new(),
         };
         let mut rows = vec![mk("a"), mk("b"), mk("c")];
         let mut t = 0.0;
@@ -2281,7 +2342,7 @@ mod tests {
                 };
                 let mut out = ctx.run_ui(input, |ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        super::render_kv_table(ui, title, &mut rows, show_description);
+                        super::render_kv_table(ui, title, &mut rows, show_description, false);
                     });
                 });
                 out.textures_delta.clear();
