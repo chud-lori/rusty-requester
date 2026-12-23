@@ -107,6 +107,10 @@ impl<'a> AppModal<'a> {
             d.insert_temp(seen_id, pass);
             last.is_none_or(|l| l + 1 != pass)
         });
+        // egui::Modal leaves focus behind it, so a field under the backdrop would keep taking keystrokes.
+        if first_frame {
+            ctx.memory_mut(|m| m.stop_text_input());
+        }
         let footer_h_id = self.id.with("footer_h");
         let footer_h = if footer.is_some() {
             ctx.data(|d| d.get_temp::<f32>(footer_h_id))
@@ -254,6 +258,8 @@ fn close_button(ui: &mut egui::Ui) -> egui::Response {
             if hovered { t.text } else { t.muted },
         );
     }
+    crate::widgets::paint_focus_ring(ui, &resp);
+    crate::widgets::name_control(&resp, "Close");
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text("Close (Esc)")
 }
@@ -516,6 +522,57 @@ mod tests {
             title_right < x_left,
             "title ink ends at {title_right}, close X starts at {x_left}"
         );
+    }
+
+    /// One frame with a text field behind the backdrop; `Some(focus_own)` adds a modal with its own field.
+    fn behind_frame(
+        ctx: &egui::Context,
+        behind: &mut String,
+        open: Option<bool>,
+        events: Vec<egui::Event>,
+    ) {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            ui.add(egui::TextEdit::singleline(behind).id(egui::Id::unique("behind")));
+            if let Some(focus_own) = open {
+                AppModal::new("focus", "Title").show(ui.ctx(), |ui, first| {
+                    let mut own = String::new();
+                    let field =
+                        ui.add(egui::TextEdit::singleline(&mut own).id(egui::Id::unique("own")));
+                    if first && focus_own {
+                        field.request_focus();
+                    }
+                });
+            }
+        })
+        .textures_delta
+        .clear();
+    }
+
+    fn type_behind_open_modal(focus_own: bool) -> (String, Option<egui::Id>) {
+        let ctx = egui::Context::default();
+        let mut behind = String::new();
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("behind")));
+        behind_frame(&ctx, &mut behind, None, vec![]);
+        behind_frame(&ctx, &mut behind, None, vec![]);
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(egui::Id::unique("behind"))
+        );
+        behind_frame(&ctx, &mut behind, Some(focus_own), vec![]);
+        let typed = vec![egui::Event::Text("x".into())];
+        behind_frame(&ctx, &mut behind, Some(focus_own), typed);
+        (behind, ctx.memory(|m| m.focused()))
+    }
+
+    #[test]
+    fn opening_takes_focus_from_the_field_behind() {
+        assert_eq!(type_behind_open_modal(false), (String::new(), None));
+        let own = Some(egui::Id::unique("own"));
+        assert_eq!(type_behind_open_modal(true), (String::new(), own));
     }
 
     #[test]

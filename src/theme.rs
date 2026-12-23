@@ -144,7 +144,7 @@ const POSTMAN_TOKENS: Tokens = Tokens {
     placeholder: rgb(0x696969),
     on_accent: rgb(0xFFFFFF),
     accent: rgb(0x3A82E6),
-    accent_text: rgb(0x2F6FCC),
+    accent_text: rgb(0x2C6AC4),
     accent_fill: rgb(0x2F6FCC),
     accent_fill_hover: rgb(0x285FB0),
     success: rgb(0x2F6E3D),
@@ -611,9 +611,83 @@ pub fn apply_style(ctx: &egui::Context, theme: Theme) {
     }
 }
 
+/// WCAG 2.x contrast ratio between two opaque colours.
+#[cfg(test)]
+pub(crate) fn contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
+    let luminance = |c: egui::Color32| {
+        let channel = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+    };
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_and_controls_meet_wcag_aa_on_every_theme() {
+        for theme in [Theme::Dark, Theme::Light, Theme::Postman] {
+            let t = tokens_for(theme);
+            let surfaces = [
+                ("canvas", t.canvas),
+                ("panel", t.panel),
+                ("sunken", t.sunken),
+                ("input", t.input),
+                ("hover", t.hover),
+                ("selected", t.selected),
+            ];
+            let check = |fg_name: &str, fg, bg_name: &str, bg, min: f32| {
+                let ratio = contrast_ratio(fg, bg);
+                assert!(
+                    ratio >= min,
+                    "{theme:?}: {fg_name} on {bg_name} is {ratio:.2}:1, needs {min}:1"
+                );
+            };
+            let body = [
+                ("text", t.text),
+                ("muted", t.muted),
+                ("success", t.success),
+                ("warning", t.warning),
+                ("danger", t.danger),
+                ("m_get", t.m_get),
+                ("m_post", t.m_post),
+                ("m_put", t.m_put),
+                ("m_delete", t.m_delete),
+                ("m_patch", t.m_patch),
+            ];
+            for (fg_name, fg) in body {
+                for (bg_name, bg) in surfaces {
+                    check(fg_name, fg, bg_name, bg, 4.5);
+                }
+            }
+            // Placeholders only sit on input fills; links and accent text on the three resting surfaces.
+            check("placeholder", t.placeholder, "input", t.input, 4.5);
+            for (bg_name, bg) in &surfaces[..3] {
+                check("accent_text", t.accent_text, bg_name, *bg, 4.5);
+            }
+            for (bg_name, bg) in [
+                ("accent_fill", t.accent_fill),
+                ("accent_fill_hover", t.accent_fill_hover),
+                ("danger_fill", t.danger_fill),
+                ("danger_fill_hover", t.danger_fill_hover),
+            ] {
+                check("on_accent", t.on_accent, bg_name, bg, 4.5);
+            }
+            // The accent as a focus ring, caret and selection bar is a UI component: 3:1.
+            for (bg_name, bg) in surfaces {
+                check("accent", t.accent, bg_name, bg, 3.0);
+            }
+        }
+    }
 
     #[test]
     fn a_theme_switch_stays_on_its_own_test_thread() {

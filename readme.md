@@ -343,10 +343,11 @@ sample are not changed.
 
 ### Useful shortcuts
 
-**⌘⏎** Send · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌘F** Find in response · **⌘K** Focus search · **⌘P** Command palette · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
+**⌘⏎** Send · **⌘L** Focus URL bar · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌃Tab** / **⌃⇧Tab** Next / previous tab · **⌘F** Find in response · **⌘K** Focus search · **⌘P** Command palette · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
 
 (Use **Ctrl** instead of **⌘** on Linux and Windows. One binding
-covers both.)
+covers both. Keyboard-only workflows and known limits are in
+[`docs/accessibility.md`](docs/accessibility.md).)
 
 Three more live only on the macOS native menu bar, so Linux does not
 get them: **⌘,** Preferences, **⌘O** Import collection file, and
@@ -429,6 +430,7 @@ See [`CHANGELOG.md`](./CHANGELOG.md) for what's shipped.
 
 - [`docs/FEATURES.md`](docs/FEATURES.md): full feature list, usage walkthroughs, UI conventions, roadmap
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): dependencies, source layout, design notes, release flow, semver policy
+- [`docs/accessibility.md`](docs/accessibility.md): keyboard-only workflows, contrast, and egui's limits
 - [`SECURITY.md`](SECURITY.md): threat model and vulnerability reporting
 - [`CHANGELOG.md`](CHANGELOG.md): version history
 - [`DESIGN.md`](DESIGN.md): design direction for the GitHub Pages site

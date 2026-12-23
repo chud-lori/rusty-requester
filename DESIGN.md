@@ -101,8 +101,9 @@ would push the page past three colors with nothing to spend them on.
 
 The Postman blue `#3A82E6` was sampled from the live product, but white on it
 is 3.81:1 and it is 3.81:1 as text on white. The app keeps it for the focus
-ring, tab underline and selection bar, and uses `#2F6FCC` for accent text and
-the primary button fill (4.92:1).
+ring, tab underline and selection bar, uses `#2F6FCC` for the primary button
+fill (4.92:1), and `#2C6AC4` for accent text so it also clears 4.5:1 on the
+`#F0F0F1` sunken wells (4.65:1).
 
 ## Typography
 

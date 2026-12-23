@@ -82,12 +82,12 @@ impl ApiClient {
                                     .stroke(egui::Stroke::NONE)
                                     .corner_radius(egui::CornerRadius::same(4))
                                     .min_size(egui::vec2(0.0, 18.0));
-                                    if ui
+                                    let pill_resp = ui
                                         .add(pill)
                                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                        .on_hover_text("Click to see update instructions")
-                                        .clicked()
-                                    {
+                                        .on_hover_text("Click to see update instructions");
+                                    paint_focus_ring(ui, &pill_resp);
+                                    if pill_resp.clicked() {
                                         self.show_update_modal = true;
                                     }
                                     // Small ✕ to dismiss just this
@@ -101,12 +101,13 @@ impl ApiClient {
                                     .fill(egui::Color32::TRANSPARENT)
                                     .stroke(egui::Stroke::NONE)
                                     .min_size(egui::vec2(14.0, 18.0));
-                                    if ui
+                                    let dismiss_resp = ui
                                         .add(dismiss)
                                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                        .on_hover_text("Dismiss (reappears on next version)")
-                                        .clicked()
-                                    {
+                                        .on_hover_text("Dismiss (reappears on next version)");
+                                    paint_focus_ring(ui, &dismiss_resp);
+                                    name_control(&dismiss_resp, "Dismiss update notice");
+                                    if dismiss_resp.clicked() {
                                         self.state.settings.dismissed_update_version =
                                             Some(latest.clone());
                                         self.save_state();
@@ -148,6 +149,7 @@ impl ApiClient {
                     .min_size(tab_size);
                     let coll_resp =
                         add_ghost_button(ui, coll_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    paint_focus_ring(ui, &coll_resp);
                     if coll_selected {
                         let y = coll_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
@@ -173,6 +175,7 @@ impl ApiClient {
                     .min_size(tab_size);
                     let hist_resp =
                         add_ghost_button(ui, hist_btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    paint_focus_ring(ui, &hist_resp);
                     if hist_selected {
                         let y = hist_resp.rect.bottom() - 1.0;
                         ui.painter().line_segment(
@@ -1002,6 +1005,8 @@ impl ApiClient {
                 egui::FontId::proportional(14.0),
                 plus_color,
             );
+            paint_focus_ring(ui, &plus_resp);
+            name_control(&plus_resp, "Add request");
             plus_resp.clone().on_hover_text("Add request");
             if plus_resp.clicked() {
                 action_add_request = true;
@@ -1023,6 +1028,8 @@ impl ApiClient {
                 egui::FontId::proportional(14.0),
                 dots_color,
             );
+            paint_focus_ring(ui, &dots_resp);
+            name_control(&dots_resp, "More options");
             dots_resp.clone().on_hover_text("More options");
 
             let popup_id = ui.scope_id().with(("folder_menu", &folder_id));
@@ -1277,11 +1284,13 @@ fn folder_rename_row(ui: &mut egui::Ui, name: &mut String) -> (egui::Response, b
             ui.spacing_mut().button_padding = egui::Vec2::ZERO;
             let confirm = ui
                 .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::CHECK))
-                .clicked();
+                .on_hover_text("Rename (Enter)");
+            name_control(&confirm, "Rename");
             let cancel = ui
                 .add_sized(btn_size, egui::Button::new(egui_phosphor::regular::X))
-                .clicked();
-            (confirm, cancel)
+                .on_hover_text("Cancel (Esc)");
+            name_control(&cancel, "Cancel rename");
+            (confirm.clicked(), cancel.clicked())
         })
         .inner;
     (response, confirm, cancel)

@@ -378,6 +378,7 @@ fn action_icon(action: crate::actions::PaletteAction) -> &'static str {
         A::SaveDraft => icon::FLOPPY_DISK,
         A::CopyAsCurl => icon::TERMINAL,
         A::ToggleSnippetPanel => icon::CODE,
+        A::NextEnvironment => icon::ARROWS_LEFT_RIGHT,
         A::OpenEnvironments => icon::GLOBE_SIMPLE,
         A::OpenSettings => icon::GEAR,
         A::PasteCurl => icon::CLIPBOARD_TEXT,

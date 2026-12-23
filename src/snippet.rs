@@ -40,14 +40,14 @@ fn hl_keyword() -> Color32 {
     if crate::theme::is_light() {
         Color32::from_rgb(207, 34, 46) // #CF222E — dark red
     } else {
-        Color32::from_rgb(249, 38, 114) // Monokai pink
+        Color32::from_rgb(249, 65, 127) // Monokai pink, lifted to 4.5:1 on the panel
     }
 }
 fn hl_comment() -> Color32 {
     if crate::theme::is_light() {
-        Color32::from_rgb(110, 119, 129) // #6E7781 — mid gray
+        Color32::from_rgb(99, 108, 118) // #636C76, mid gray at 4.5:1 on every light surface
     } else {
-        Color32::from_rgb(117, 113, 94) // Monokai comment grey
+        Color32::from_rgb(143, 138, 117) // Monokai comment grey, lifted to 4.5:1
     }
 }
 fn hl_lineno() -> Color32 {
@@ -807,6 +807,41 @@ fn httpie(req: &Request, redact: bool) -> String {
 mod tests {
     use super::*;
     use crate::model::{Auth, HttpMethod, KvRow, Request};
+
+    #[test]
+    fn highlight_colours_meet_wcag_aa_on_code_surfaces() {
+        let ctx = egui::Context::default();
+        for theme in [
+            crate::model::Theme::Dark,
+            crate::model::Theme::Light,
+            crate::model::Theme::Postman,
+        ] {
+            crate::theme::apply_style(&ctx, theme);
+            let t = crate::theme::tokens();
+            let colours = [
+                ("text", hl_text()),
+                ("string", hl_string()),
+                ("flag", hl_flag()),
+                ("number", hl_number()),
+                ("keyword", hl_keyword()),
+                ("comment", hl_comment()),
+                ("json_key", hl_json_key()),
+            ];
+            for (name, fg) in colours {
+                for (bg_name, bg) in [
+                    ("canvas", t.canvas),
+                    ("panel", t.panel),
+                    ("sunken", t.sunken),
+                ] {
+                    let ratio = crate::theme::contrast_ratio(fg, bg);
+                    assert!(
+                        ratio >= 4.5,
+                        "{theme:?}: {name} on {bg_name} is {ratio:.2}:1"
+                    );
+                }
+            }
+        }
+    }
 
     fn secret_request() -> Request {
         Request {

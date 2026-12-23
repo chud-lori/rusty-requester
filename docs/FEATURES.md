@@ -251,6 +251,8 @@ Type in the **🔎 Search** box in the sidebar. It filters by request name, URL,
 - **⌘/Ctrl + Enter** → Send the current request (from anywhere)
 - **Enter** (in URL field) → Send request
 - **⌘/Ctrl + N** → New request tab
+- **⌘/Ctrl + L** → Focus the URL bar
+- **Ctrl + Tab / Ctrl + Shift + Tab** → Next / previous open tab
 - **⌘/Ctrl + W** → Close active tab (skips pinned; prompts to save on unsaved drafts)
 - **⌘/Ctrl + D** → Duplicate active tab
 - **⌘/Ctrl + K** → Focus the sidebar search

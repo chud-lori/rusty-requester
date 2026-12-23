@@ -405,6 +405,8 @@ struct ApiClient {
     /// view to call `request_focus()` on the search TextEdit so the
     /// user can start typing immediately. Cleared after consumption.
     body_search_focus_pending: bool,
+    /// Set by Cmd/Ctrl+L; the URL bar takes focus and clears it.
+    url_focus_pending: bool,
     /// One-shot scroll request set by Enter / Shift+Enter in response
     /// find. The response body renderer consumes it after scrolling the
     /// active match into view.
@@ -456,6 +458,7 @@ struct ApiClient {
     actions_palette_query: String,
     actions_palette_selected: usize,
     actions_palette_focus_pending: bool,
+    modal_focus: ModalFocus,
     /// Have we installed the macOS NSMenu yet? We defer the install
     /// to the first `update()` frame because doing it before
     /// `eframe::run_native` lets winit overwrite our menu with its
@@ -645,6 +648,7 @@ impl Default for ApiClient {
             body_search_last_query: String::new(),
             body_search_visible: false,
             body_search_focus_pending: false,
+            url_focus_pending: false,
             body_search_scroll_pending: false,
             folded_response_lines: HashSet::new(),
             http_client: net::build_client(&AppSettings::default()),
@@ -660,6 +664,7 @@ impl Default for ApiClient {
             actions_palette_query: String::new(),
             actions_palette_selected: 0,
             actions_palette_focus_pending: false,
+            modal_focus: ModalFocus::default(),
             palette_query: String::new(),
             palette_selected: 0,
             palette_focus_pending: false,
@@ -726,6 +731,52 @@ fn retain_open_responses(cache: &mut HashMap<String, CachedResponse>, open_tabs:
 /// A palette shortcut reopens its own palette but never fires behind another dialog.
 fn palette_shortcut_allowed(any_modal_open: bool, this_palette_open: bool) -> bool {
     !any_modal_open || this_palette_open
+}
+
+/// Next index when stepping through tabs or environments, wrapping at either end.
+fn cycle_index(len: usize, current: Option<usize>, forward: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(match (current, forward) {
+        (None, true) => 0,
+        (None, false) => len - 1,
+        (Some(i), true) => (i + 1) % len,
+        (Some(i), false) => (i + len - 1) % len,
+    })
+}
+
+/// (Ctrl+Shift+Tab, Ctrl+Tab), consumed so a focused multiline editor doesn't also indent.
+fn consume_tab_cycle_keys(i: &mut egui::InputState) -> (bool, bool) {
+    // Shift first: consume_key ignores an extra Shift, so plain Ctrl+Tab would eat both.
+    let prev = i.consume_key(
+        egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+        egui::Key::Tab,
+    );
+    (prev, i.consume_key(egui::Modifiers::CTRL, egui::Key::Tab))
+}
+
+/// Remembers what had keyboard focus before a dialog opened, so closing it can hand focus back.
+#[derive(Default)]
+struct ModalFocus {
+    was_open: bool,
+    before: Option<egui::Id>,
+}
+
+impl ModalFocus {
+    /// Call once per frame before any UI; returns the widget to refocus on the frame the last dialog closes.
+    fn update(&mut self, modal_open: bool, focused: Option<egui::Id>) -> Option<egui::Id> {
+        let restore = if self.was_open && !modal_open {
+            self.before.take()
+        } else {
+            None
+        };
+        if !modal_open {
+            self.before = focused;
+        }
+        self.was_open = modal_open;
+        restore
+    }
 }
 
 /// Rename a saved request anywhere in the tree, or a draft. False if neither has the id.
@@ -2256,6 +2307,21 @@ impl ApiClient {
                 }
             }
             A::ToggleSnippetPanel => self.show_snippet_panel = !self.show_snippet_panel,
+            A::NextEnvironment => {
+                // Slot 0 is "No environment", then each environment in order.
+                let envs = &self.state.environments;
+                let current = match &self.state.active_env_id {
+                    None => Some(0),
+                    Some(id) => envs.iter().position(|e| &e.id == id).map(|i| i + 1),
+                };
+                if let Some(next) = cycle_index(envs.len() + 1, current, true) {
+                    let env = next.checked_sub(1).map(|i| &envs[i]);
+                    self.state.active_env_id = env.map(|e| e.id.clone());
+                    let name = env.map_or("No environment".to_string(), |e| e.name.clone());
+                    self.save_state();
+                    self.show_toast(format!("Environment: {}", name));
+                }
+            }
             A::OpenEnvironments => {
                 self.show_env_modal = true;
                 if self.selected_env_for_edit.is_none() {
@@ -2765,6 +2831,10 @@ impl eframe::App for ApiClient {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
+        let focused = ctx.memory(|m| m.focused());
+        if let Some(id) = self.modal_focus.update(self.any_modal_open(), focused) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         // Fire the startup warning (if any) exactly once. Using a
         // toast means the user sees it but doesn't need to dismiss a
         // modal just to start working.
@@ -2884,6 +2954,7 @@ impl eframe::App for ApiClient {
             cmd_w,
             cmd_d,
             cmd_f,
+            cmd_l,
             f2,
             arrow_up,
             arrow_down,
@@ -2900,6 +2971,7 @@ impl eframe::App for ApiClient {
                 // egui's `modifiers.command` maps to Cmd on macOS and
                 // Ctrl on Linux / Windows, so one bind covers all three.
                 i.modifiers.command && i.key_pressed(egui::Key::F),
+                i.modifiers.command && i.key_pressed(egui::Key::L),
                 i.key_pressed(egui::Key::F2),
                 !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::ArrowUp),
                 !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::ArrowDown),
@@ -2920,6 +2992,15 @@ impl eframe::App for ApiClient {
         if can_arrow_nav && arrow_down {
             self.arrow_navigate_sidebar(true);
         }
+        let (prev_tab, next_tab) = ctx.input_mut(consume_tab_cycle_keys);
+        if (prev_tab || next_tab) && !modal_open {
+            let len = self.state.open_tabs.len();
+            let active = self.active_tab_index();
+            if let Some(i) = cycle_index(len, active, next_tab).filter(|&i| Some(i) != active) {
+                let tab = self.state.open_tabs[i].clone();
+                self.open_request(tab.folder_path, tab.request_id);
+            }
+        }
         if cmd_enter && !modal_open && self.selected_request_id.is_some() && !self.is_loading {
             self.send_request();
         }
@@ -2933,6 +3014,14 @@ impl eframe::App for ApiClient {
             self.response_tab = ResponseTab::Body;
             self.body_search_visible = true;
             self.body_search_focus_pending = true;
+        }
+        // Cmd/Ctrl+L, as in a browser: the keyboard way into the URL bar.
+        if cmd_l
+            && !modal_open
+            && self.selected_request_id.is_some()
+            && self.viewing_folder_id.is_none()
+        {
+            self.url_focus_pending = true;
         }
         // Cmd+N — new request (cross-platform; macOS also fires via menu accelerator).
         if cmd_n && !modal_open {
@@ -4136,6 +4225,65 @@ mod tests {
         assert!(palette_shortcut_allowed(false, false));
         assert!(palette_shortcut_allowed(true, true));
         assert!(!palette_shortcut_allowed(true, false));
+    }
+
+    #[test]
+    fn cycle_index_wraps_both_ways() {
+        assert_eq!(cycle_index(0, None, true), None);
+        assert_eq!(cycle_index(3, None, true), Some(0));
+        assert_eq!(cycle_index(3, None, false), Some(2));
+        assert_eq!(cycle_index(3, Some(1), true), Some(2));
+        assert_eq!(cycle_index(3, Some(2), true), Some(0));
+        assert_eq!(cycle_index(3, Some(0), false), Some(2));
+        assert_eq!(cycle_index(1, Some(0), true), Some(0));
+    }
+
+    #[test]
+    fn ctrl_tab_is_consumed_before_a_multiline_editor_sees_it() {
+        let ctx = egui::Context::default();
+        let mut body = String::new();
+        let tab = |shift: bool| egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                shift,
+                ..egui::Modifiers::CTRL
+            },
+        };
+        let editor = egui::Id::unique("body");
+        let mut seen = vec![];
+        for events in [vec![], vec![tab(false)], vec![tab(true)]] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                ui.memory_mut(|m| m.request_focus(editor));
+                seen.push(ui.ctx().input_mut(consume_tab_cycle_keys));
+                ui.add(egui::TextEdit::multiline(&mut body).id(editor));
+            })
+            .textures_delta
+            .clear();
+        }
+        assert_eq!(seen, vec![(false, false), (false, true), (true, false)]);
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn closing_the_last_dialog_hands_focus_back() {
+        let url = egui::Id::unique("url");
+        let mut f = ModalFocus::default();
+        assert_eq!(f.update(false, Some(url)), None);
+        // The dialog drops focus on open and holds its own while up.
+        assert_eq!(f.update(true, None), None);
+        assert_eq!(f.update(true, Some(egui::Id::unique("dialog field"))), None);
+        assert_eq!(f.update(false, None), Some(url));
+        assert_eq!(f.update(false, None), None);
+        // Nothing focused before the dialog: nothing to restore.
+        f.update(true, None);
+        assert_eq!(f.update(false, None), None);
     }
 
     #[test]
