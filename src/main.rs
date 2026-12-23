@@ -2944,7 +2944,8 @@ impl eframe::App for ApiClient {
         let (prev_tab, next_tab) = ctx.input_mut(consume_tab_cycle_keys);
         if (prev_tab || next_tab) && !modal_open {
             let len = self.state.open_tabs.len();
-            if let Some(i) = cycle_index(len, self.active_tab_index(), next_tab) {
+            let active = self.active_tab_index();
+            if let Some(i) = cycle_index(len, active, next_tab).filter(|&i| Some(i) != active) {
                 let tab = self.state.open_tabs[i].clone();
                 self.open_request(tab.folder_path, tab.request_id);
             }
