@@ -29,6 +29,7 @@ mod menu;
 mod palette;
 mod paste;
 mod runner_modal;
+mod sample_offer;
 mod save_draft;
 mod snippet;
 mod toast;

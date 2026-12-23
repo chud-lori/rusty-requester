@@ -44,6 +44,7 @@
   - [Uninstall](#uninstall)
   - [Build from source](#build-from-source)
 - [Quickstart](#-quickstart)
+  - [Sample workspace](#sample-workspace)
   - [Useful shortcuts](#useful-shortcuts)
   - [Collection Runner](#collection-runner)
 - [Compatibility & stability](#-compatibility--stability)
@@ -321,6 +322,24 @@ All edits auto-save to a single local JSON file. Nothing leaves your machine:
 > environment variable secret (the lock toggle in the Environments
 > editor) and it moves into the OS credential store instead; see
 > *Keychain-backed secrets* in [`SECURITY.md`](./SECURITY.md).
+
+### Sample workspace
+
+On first launch the app offers a sample workspace; choose **Start empty** to skip it.
+The sample adds a *Sample workspace* collection, two environments and a runner preset
+that show variables, tests, extractors, code snippets and the Collection Runner with
+data rows. Its requests go to `https://httpbin.org`, a public echo service, and hold no
+secrets. If httpbin.org is unreachable, run `docker run -p 8080:80 kennethreitz/httpbin`
+and switch to the *Sample: local httpbin* environment.
+
+To restore it, open the actions palette (**⇧⌘P**) and run **Load sample workspace**.
+Loading makes a sample environment active only when no environment is active yet.
+If any sample item is still there, the app asks first: **Reset** replaces the
+*Sample workspace* collection, both sample environments and the sample runner preset
+with fresh copies, and **Remove sample workspace** deletes them. Either way, anything
+inside them is lost, including requests you saved into the sample collection and
+edited variables or data rows. Collections, environments and presets outside the
+sample are not changed.
 
 ### Useful shortcuts
 

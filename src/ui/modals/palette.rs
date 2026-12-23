@@ -389,6 +389,8 @@ fn action_icon(action: crate::actions::PaletteAction) -> &'static str {
         A::ExportJson | A::ExportYaml => icon::EXPORT,
         A::ClearHistory => icon::TRASH,
         A::ToggleSidebarHistory => icon::SIDEBAR,
+        A::LoadSample => icon::BOOK_OPEN,
+        A::RemoveSample => icon::TRASH_SIMPLE,
         A::ShowAbout => icon::INFO,
     }
 }

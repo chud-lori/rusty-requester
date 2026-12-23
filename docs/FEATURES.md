@@ -117,6 +117,12 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 
 All edits auto-save to local disk as you type.
 
+### Sample workspace
+
+First launch offers a sample workspace. It adds a **Sample workspace** collection, the **Sample: httpbin.org** and **Sample: local httpbin** environments, and a **Sample: two users** runner preset. Open the collection overview for a step-by-step tour of variables, tests, extractors, code snippets and the Collection Runner. The requests hold no secrets and call `https://httpbin.org`; offline, run `docker run -p 8080:80 kennethreitz/httpbin` and switch to the local environment.
+
+To restore the sample, run **Load sample workspace** from the actions palette (⇧⌘P); a sample environment becomes active only if no environment is active yet. When sample items already exist, the app asks before **Reset** replaces the sample collection, both sample environments and the sample runner preset with fresh copies, or before **Remove sample workspace** deletes them. Anything inside them is lost, including requests you saved into the sample collection and edited variables or data rows. Collections, environments and presets outside the sample are not changed.
+
 ### Importing from cURL
 
 **Just paste it into the URL bar.** When the field's text starts with `curl `,

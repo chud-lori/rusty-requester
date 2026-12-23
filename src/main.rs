@@ -18,6 +18,7 @@ mod oauth;
 mod privacy;
 mod runner;
 mod runner_detail;
+mod sample;
 mod secret_scanner;
 mod snippet;
 mod sse;
@@ -372,6 +373,10 @@ struct ApiClient {
     confirm_close_draft_id: Option<String>,
     /// Folder or collection awaiting "Delete?" confirmation.
     confirm_delete_folder_id: Option<String>,
+    /// First-launch offer to load the sample workspace.
+    show_sample_offer: bool,
+    /// Sample reset or removal awaiting confirmation.
+    confirm_sample_action: Option<sample::SampleAction>,
 
     /// Drag-resizable vertical split between the request-editor section
     /// (top) and the response section (bottom). Units: logical pixels of
@@ -473,7 +478,9 @@ impl Default for ApiClient {
         // backup by `load_state`; we surface the path via
         // `startup_warning` so the user sees a toast on first frame.
         let mut saving_disabled = false;
-        let (state, startup_warning) = match Self::load_state(&storage_path) {
+        let load_outcome = Self::load_state(&storage_path);
+        let show_sample_offer = offers_sample(&load_outcome);
+        let (state, startup_warning) = match load_outcome {
             LoadOutcome::Ok(s) => (*s, None),
             LoadOutcome::Fresh => (Self::fresh_state(), None),
             LoadOutcome::Corrupted { backup_path, error } => {
@@ -628,6 +635,8 @@ impl Default for ApiClient {
             save_draft_name_focus_pending: false,
             confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
+            show_sample_offer,
+            confirm_sample_action: None,
             request_split_px: 320.0,
             body_view: BodyView::Json,
             body_tree_filter: String::new(),
@@ -692,6 +701,11 @@ impl Default for ApiClient {
         }
         this
     }
+}
+
+/// Only a missing `data.json` offers the sample, so the first save ends the offer for good.
+fn offers_sample(outcome: &LoadOutcome) -> bool {
+    matches!(outcome, LoadOutcome::Fresh)
 }
 
 /// The overview hides the active tab without closing it, so its id still counts.
@@ -2276,8 +2290,43 @@ impl ApiClient {
                     SidebarView::History => SidebarView::Collections,
                 };
             }
+            A::LoadSample => self.request_sample_action(sample::SampleAction::Load),
+            A::RemoveSample => self.request_sample_action(sample::SampleAction::Remove),
             A::ShowAbout => self.show_about_modal = true,
         }
+    }
+
+    /// Run a sample palette action now, or ask first when it would replace existing sample items.
+    fn request_sample_action(&mut self, action: sample::SampleAction) {
+        match sample::request(&self.state, action) {
+            sample::SampleRequest::Run => self.load_sample_workspace(),
+            sample::SampleRequest::Confirm => self.confirm_sample_action = Some(action),
+            sample::SampleRequest::NothingToRemove => {
+                self.show_toast("No sample workspace to remove")
+            }
+        }
+    }
+
+    pub(crate) fn remove_sample_workspace(&mut self) {
+        sample::remove(&mut self.state);
+        self.prune_stale_tabs();
+        self.save_state();
+        self.show_toast("Sample workspace removed");
+    }
+
+    /// Add (or reset) the sample workspace and open its tour.
+    pub(crate) fn load_sample_workspace(&mut self) {
+        sample::install(&mut self.state);
+        self.prune_stale_tabs();
+        let first = find_folder_by_id(&self.state.folders, sample::SAMPLE_FOLDER_ID)
+            .and_then(|f| f.requests.first())
+            .map(|r| r.id.clone());
+        if let Some(id) = first {
+            self.open_request(vec![sample::SAMPLE_FOLDER_ID.to_string()], id);
+        }
+        self.open_folder_overview(sample::SAMPLE_FOLDER_ID);
+        self.save_state();
+        self.show_toast("Sample workspace loaded");
     }
 
     /// Tab index of the active tab, or `None` if no request is open.
@@ -2307,6 +2356,8 @@ impl ApiClient {
             || self.save_draft_open
             || self.confirm_close_draft_id.is_some()
             || self.confirm_delete_folder_id.is_some()
+            || self.show_sample_offer
+            || self.confirm_sample_action.is_some()
     }
 
     fn prune_stale_tabs(&mut self) {
@@ -3126,6 +3177,8 @@ impl eframe::App for ApiClient {
         self.render_save_draft_modal(ctx);
         self.render_confirm_close_draft(ctx);
         self.render_confirm_delete_folder(ctx);
+        self.render_sample_offer(ctx);
+        self.render_confirm_sample_action(ctx);
         self.render_about_modal(ctx);
         self.render_command_palette(ctx);
         self.render_actions_palette(ctx);
@@ -3904,6 +3957,24 @@ mod tests {
     fn load_state_missing_file_is_fresh() {
         let path = temp_data_path();
         assert!(matches!(ApiClient::load_state(&path), LoadOutcome::Fresh));
+    }
+
+    #[test]
+    fn sample_offer_shows_on_first_launch_only() {
+        let path = temp_data_path();
+        assert!(offers_sample(&ApiClient::load_state(&path)));
+        // Dismissing saves, which is what creates the file.
+        let mut dismissed = ApiClient::fresh_state();
+        dismissed.folders.clear();
+        fs::write(&path, serde_json::to_string(&dismissed).unwrap()).unwrap();
+        assert!(!offers_sample(&ApiClient::load_state(&path)));
+    }
+
+    #[test]
+    fn sample_offer_never_shows_for_a_broken_file() {
+        let path = temp_data_path();
+        fs::write(&path, "{ not json").unwrap();
+        assert!(!offers_sample(&ApiClient::load_state(&path)));
     }
 
     #[test]
