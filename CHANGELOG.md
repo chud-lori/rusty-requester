@@ -25,6 +25,18 @@ upgrades read old files cleanly.
   returns the value to the file. When no credential store is available
   the value stays in `data.json` as before, so offline/portable use never
   breaks and no data is lost. Threat model in `SECURITY.md`. (#29)
+- **Keyboard paths for the main workflows.** Cmd/Ctrl+L focuses the URL bar,
+  Ctrl+Tab and Ctrl+Shift+Tab switch tabs, and the actions palette has
+  "Switch to next environment". `docs/accessibility.md` lists each workflow
+  and what egui still can't do. (#35)
+
+### Fixed
+- Icon buttons, request tabs and section tabs show a focus ring when reached
+  with Tab, and icon-only buttons have tooltips and screen-reader names.
+- Opening a dialog no longer leaves the field behind it taking keystrokes,
+  and closing it puts focus back where it was.
+- Snippet comments and `true` / `false` / `null` in the dark JSON view, plus
+  the Beautify link and JSON tree keys on Postman, now meet 4.5:1 contrast.
 
 ## [0.30.3] — 2026-12-08
 
