@@ -28,6 +28,8 @@ pub enum PaletteAction {
     ExportYaml,
     ClearHistory,
     ToggleSidebarHistory,
+    LoadSample,
+    RemoveSample,
     ShowAbout,
 }
 
@@ -54,6 +56,8 @@ impl PaletteAction {
         Self::ExportYaml,
         Self::ClearHistory,
         Self::ToggleSidebarHistory,
+        Self::LoadSample,
+        Self::RemoveSample,
         Self::ShowAbout,
     ];
 
@@ -78,6 +82,8 @@ impl PaletteAction {
             Self::ExportYaml => "Export all as YAML…",
             Self::ClearHistory => "Clear history",
             Self::ToggleSidebarHistory => "Toggle sidebar History / Collections view",
+            Self::LoadSample => "Load sample workspace",
+            Self::RemoveSample => "Remove sample workspace",
             Self::ShowAbout => "About Rusty Requester",
         }
     }
@@ -106,6 +112,8 @@ impl PaletteAction {
             Self::ExportYaml => "export backup yaml",
             Self::ClearHistory => "delete wipe log",
             Self::ToggleSidebarHistory => "switch toggle sidebar history collections",
+            Self::LoadSample => "sample demo example tour onboarding reset restore",
+            Self::RemoveSample => "sample demo example tour delete",
             Self::ShowAbout => "about version credit help",
         }
     }

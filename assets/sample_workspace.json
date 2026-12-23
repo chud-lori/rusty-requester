@@ -1,0 +1,105 @@
+{
+  "folders": [
+    {
+      "id": "sample-workspace",
+      "name": "Sample workspace",
+      "description": "A short tour of Rusty Requester. Nothing here holds a real secret, and every request goes to httpbin, a public echo service.\n\n1. The \"Sample: httpbin.org\" environment is active. The requests use its {{base_url}}, {{user}} and {{plan}} variables.\n2. Open \"1. Variables and tests\" and press Send. The Tests tab checks the status, a header and a JSON field.\n3. \"2. Extract a value\" copies json.user from the response into the {{echoed_user}} variable. \"3. Chain requests\" sends it back as a header.\n4. \"4. Response views\" returns HTML. Switch the response view to see it rendered.\n5. Toggle the code snippet panel to copy any request as cURL, Python, JavaScript or HTTPie. \"Paste cURL command\" turns a cURL command into a request.\n6. Open the Collection Runner, choose the \"Sample: two users\" preset, load it and run. Each data row sends every request once with its own user and plan.\n\nOffline, or httpbin.org is down? Run httpbin locally with `docker run -p 8080:80 kennethreitz/httpbin` and switch to the \"Sample: local httpbin\" environment.\n\nTo reset or remove the sample, open the actions palette (Shift+Cmd+P, or Shift+Ctrl+P on Linux) and run \"Load sample workspace\" or \"Remove sample workspace\".",
+      "requests": [
+        {
+          "id": "sample-req-variables",
+          "name": "1. Variables and tests",
+          "method": "GET",
+          "url": "{{base_url}}/get",
+          "query_params": [
+            { "enabled": true, "key": "user", "value": "{{user}}" },
+            { "enabled": true, "key": "plan", "value": "{{plan}}" }
+          ],
+          "headers": [
+            { "enabled": true, "key": "Accept", "value": "application/json" }
+          ],
+          "body": "",
+          "assertions": [
+            { "enabled": true, "source": "Status", "op": "Equals", "expected": "200" },
+            { "enabled": true, "source": "Header", "expression": "Content-Type", "op": "Contains", "expected": "application/json" },
+            { "enabled": true, "source": "Body", "expression": "args.user", "op": "Exists" }
+          ]
+        },
+        {
+          "id": "sample-req-extract",
+          "name": "2. Extract a value",
+          "method": "POST",
+          "url": "{{base_url}}/anything",
+          "headers": [
+            { "enabled": true, "key": "Content-Type", "value": "application/json" }
+          ],
+          "body": "{\n  \"user\": \"{{user}}\",\n  \"plan\": \"{{plan}}\"\n}",
+          "extractors": [
+            { "enabled": true, "variable": "echoed_user", "source": "Body", "expression": "json.user" }
+          ],
+          "assertions": [
+            { "enabled": true, "source": "Status", "op": "Equals", "expected": "200" },
+            { "enabled": true, "source": "Body", "expression": "method", "op": "Equals", "expected": "POST" },
+            { "enabled": true, "source": "Body", "expression": "json.plan", "op": "Exists" }
+          ]
+        },
+        {
+          "id": "sample-req-chain",
+          "name": "3. Chain requests",
+          "method": "GET",
+          "url": "{{base_url}}/headers",
+          "headers": [
+            { "enabled": true, "key": "X-Echoed-User", "value": "{{echoed_user}}" }
+          ],
+          "body": "",
+          "assertions": [
+            { "enabled": true, "source": "Status", "op": "Equals", "expected": "200" },
+            { "enabled": true, "source": "Body", "expression": "headers.X-Echoed-User", "op": "Exists" }
+          ]
+        },
+        {
+          "id": "sample-req-html",
+          "name": "4. Response views",
+          "method": "GET",
+          "url": "{{base_url}}/html",
+          "body": "",
+          "assertions": [
+            { "enabled": true, "source": "Status", "op": "Equals", "expected": "200" },
+            { "enabled": true, "source": "Header", "expression": "Content-Type", "op": "Contains", "expected": "text/html" }
+          ]
+        }
+      ]
+    }
+  ],
+  "environments": [
+    {
+      "id": "sample-env-httpbin",
+      "name": "Sample: httpbin.org",
+      "variables": [
+        { "enabled": true, "key": "base_url", "value": "https://httpbin.org" },
+        { "enabled": true, "key": "user", "value": "ada" },
+        { "enabled": true, "key": "plan", "value": "free" },
+        { "enabled": true, "key": "echoed_user", "value": "", "description": "Set by \"2. Extract a value\"" }
+      ]
+    },
+    {
+      "id": "sample-env-local",
+      "name": "Sample: local httpbin",
+      "variables": [
+        { "enabled": true, "key": "base_url", "value": "http://localhost:8080", "description": "docker run -p 8080:80 kennethreitz/httpbin" },
+        { "enabled": true, "key": "user", "value": "ada" },
+        { "enabled": true, "key": "plan", "value": "free" },
+        { "enabled": true, "key": "echoed_user", "value": "", "description": "Set by \"2. Extract a value\"" }
+      ]
+    }
+  ],
+  "runner_presets": [
+    {
+      "id": "sample-runner-preset",
+      "name": "Sample: two users",
+      "scope": { "Folder": { "folder_id": "sample-workspace", "folder_name": "Sample workspace" } },
+      "env_id": "sample-env-httpbin",
+      "env_name": "Sample: httpbin.org",
+      "data_rows": "user,plan\nada,free\ngrace,pro\n"
+    }
+  ]
+}
