@@ -332,9 +332,14 @@ data rows. Its requests go to `https://httpbin.org`, a public echo service, and 
 secrets. If httpbin.org is unreachable, run `docker run -p 8080:80 kennethreitz/httpbin`
 and switch to the *Sample: local httpbin* environment.
 
-To restore or reset it, open the actions palette (**⇧⌘P**) and run **Load sample
-workspace**; this replaces the earlier copy and leaves your own collections alone.
-**Remove sample workspace** deletes the collection, both environments and the preset.
+To restore it, open the actions palette (**⇧⌘P**) and run **Load sample workspace**.
+Loading makes a sample environment active only when no environment is active yet.
+If any sample item is still there, the app asks first: **Reset** replaces the
+*Sample workspace* collection, both sample environments and the sample runner preset
+with fresh copies, and **Remove sample workspace** deletes them. Either way, anything
+inside them is lost, including requests you saved into the sample collection and
+edited variables or data rows. Collections, environments and presets outside the
+sample are not changed.
 
 ### Useful shortcuts
 

@@ -12,11 +12,54 @@ fn sample_state() -> AppState {
     serde_json::from_str(SAMPLE_JSON).expect("embedded sample workspace is valid data.json")
 }
 
-/// Add the sample, replacing any earlier copy, and make its environment active.
+/// A palette request to load (or reset) or remove the sample.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SampleAction {
+    Load,
+    Remove,
+}
+
+/// What a palette request should do before anything changes.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SampleRequest {
+    Run,
+    Confirm,
+    NothingToRemove,
+}
+
+/// Replacing or removing existing sample items loses user edits there, so that asks first.
+pub fn request(state: &AppState, action: SampleAction) -> SampleRequest {
+    match (is_present(state), action) {
+        (true, _) => SampleRequest::Confirm,
+        (false, SampleAction::Load) => SampleRequest::Run,
+        (false, SampleAction::Remove) => SampleRequest::NothingToRemove,
+    }
+}
+
+/// True if any sample collection, environment or runner preset is in `state`.
+pub fn is_present(state: &AppState) -> bool {
+    let sample = sample_state();
+    state
+        .folders
+        .iter()
+        .any(|f| sample.folders.iter().any(|s| s.id == f.id))
+        || state
+            .environments
+            .iter()
+            .any(|e| sample.environments.iter().any(|s| s.id == e.id))
+        || state
+            .runner_presets
+            .iter()
+            .any(|p| sample.runner_presets.iter().any(|s| s.id == p.id))
+}
+
+/// Add the sample, replacing any earlier copy; its environment becomes active only if none is.
 pub fn install(state: &mut AppState) {
     remove(state);
     let sample = sample_state();
-    state.active_env_id = sample.environments.first().map(|e| e.id.clone());
+    if state.active_env_id.is_none() {
+        state.active_env_id = sample.environments.first().map(|e| e.id.clone());
+    }
     state.folders.extend(sample.folders);
     state.environments.extend(sample.environments);
     state.runner_presets.extend(sample.runner_presets);
@@ -149,6 +192,61 @@ mod tests {
         assert_eq!(state.runner_presets.len(), 1);
         assert!(!state.folders[0].requests.is_empty());
         assert_eq!(state.active_env_id.as_deref(), Some("sample-env-httpbin"));
+    }
+
+    #[test]
+    fn install_on_empty_state_activates_the_sample_environment() {
+        let mut state = AppState::default();
+        install(&mut state);
+        assert_eq!(state.active_env_id.as_deref(), Some("sample-env-httpbin"));
+    }
+
+    #[test]
+    fn install_keeps_an_existing_active_environment() {
+        let mut state = AppState::default();
+        state.environments.push(crate::model::Environment {
+            id: "prod".to_string(),
+            name: "Prod".to_string(),
+            variables: vec![],
+            cookies: vec![],
+        });
+        state.active_env_id = Some("prod".to_string());
+        install(&mut state);
+        assert_eq!(state.active_env_id.as_deref(), Some("prod"));
+        install(&mut state);
+        assert_eq!(state.active_env_id.as_deref(), Some("prod"));
+    }
+
+    #[test]
+    fn request_runs_load_when_sample_is_absent() {
+        let state = AppState::default();
+        assert_eq!(request(&state, SampleAction::Load), SampleRequest::Run);
+        assert_eq!(
+            request(&state, SampleAction::Remove),
+            SampleRequest::NothingToRemove
+        );
+    }
+
+    #[test]
+    fn request_asks_before_reset_or_remove_and_leaves_state_alone() {
+        let mut state = AppState::default();
+        install(&mut state);
+        state.folders[0].requests.clear();
+        let before = serde_json::to_string(&state).unwrap();
+        for action in [SampleAction::Load, SampleAction::Remove] {
+            assert_eq!(request(&state, action), SampleRequest::Confirm);
+        }
+        assert_eq!(serde_json::to_string(&state).unwrap(), before);
+    }
+
+    #[test]
+    fn any_leftover_sample_item_counts_as_present() {
+        let mut state = AppState::default();
+        install(&mut state);
+        state.folders.clear();
+        state.runner_presets.clear();
+        assert!(is_present(&state));
+        assert_eq!(request(&state, SampleAction::Load), SampleRequest::Confirm);
     }
 
     #[test]

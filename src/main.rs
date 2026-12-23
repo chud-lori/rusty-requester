@@ -375,6 +375,8 @@ struct ApiClient {
     confirm_delete_folder_id: Option<String>,
     /// First-launch offer to load the sample workspace.
     show_sample_offer: bool,
+    /// Sample reset or removal awaiting confirmation.
+    confirm_sample_action: Option<sample::SampleAction>,
 
     /// Drag-resizable vertical split between the request-editor section
     /// (top) and the response section (bottom). Units: logical pixels of
@@ -634,6 +636,7 @@ impl Default for ApiClient {
             confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
             show_sample_offer,
+            confirm_sample_action: None,
             request_split_px: 320.0,
             body_view: BodyView::Json,
             body_tree_filter: String::new(),
@@ -2287,18 +2290,28 @@ impl ApiClient {
                     SidebarView::History => SidebarView::Collections,
                 };
             }
-            A::LoadSample => self.load_sample_workspace(),
-            A::RemoveSample => {
-                if sample::remove(&mut self.state) {
-                    self.prune_stale_tabs();
-                    self.save_state();
-                    self.show_toast("Sample workspace removed");
-                } else {
-                    self.show_toast("No sample workspace to remove");
-                }
-            }
+            A::LoadSample => self.request_sample_action(sample::SampleAction::Load),
+            A::RemoveSample => self.request_sample_action(sample::SampleAction::Remove),
             A::ShowAbout => self.show_about_modal = true,
         }
+    }
+
+    /// Run a sample palette action now, or ask first when it would replace existing sample items.
+    fn request_sample_action(&mut self, action: sample::SampleAction) {
+        match sample::request(&self.state, action) {
+            sample::SampleRequest::Run => self.load_sample_workspace(),
+            sample::SampleRequest::Confirm => self.confirm_sample_action = Some(action),
+            sample::SampleRequest::NothingToRemove => {
+                self.show_toast("No sample workspace to remove")
+            }
+        }
+    }
+
+    pub(crate) fn remove_sample_workspace(&mut self) {
+        sample::remove(&mut self.state);
+        self.prune_stale_tabs();
+        self.save_state();
+        self.show_toast("Sample workspace removed");
     }
 
     /// Add (or reset) the sample workspace and open its tour.
@@ -2344,6 +2357,7 @@ impl ApiClient {
             || self.confirm_close_draft_id.is_some()
             || self.confirm_delete_folder_id.is_some()
             || self.show_sample_offer
+            || self.confirm_sample_action.is_some()
     }
 
     fn prune_stale_tabs(&mut self) {
@@ -3164,6 +3178,7 @@ impl eframe::App for ApiClient {
         self.render_confirm_close_draft(ctx);
         self.render_confirm_delete_folder(ctx);
         self.render_sample_offer(ctx);
+        self.render_confirm_sample_action(ctx);
         self.render_about_modal(ctx);
         self.render_command_palette(ctx);
         self.render_actions_palette(ctx);

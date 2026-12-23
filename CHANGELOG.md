@@ -19,8 +19,9 @@ upgrades read old files cleanly.
   tests, extractors, code snippets and the Collection Runner with data rows.
   Choose **Start empty** to skip it; the offer does not come back. Run
   **Load sample workspace** from the actions palette to restore or reset it,
-  or **Remove sample workspace** to delete it. The requests call httpbin.org
-  and hold no secrets. (#34)
+  or **Remove sample workspace** to delete it; both ask first when the sample
+  is already there, since that discards anything added inside it. The
+  requests call httpbin.org and hold no secrets. (#34)
 - **Keychain-backed secret env vars.** Mark an environment variable
   secret with the lock toggle in the Environments editor and its value
   moves out of `data.json` into the OS credential store: Keychain on

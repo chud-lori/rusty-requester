@@ -1,4 +1,5 @@
 use super::*;
+use crate::sample::SampleAction;
 use crate::ui::modal::{AppModal, ModalSize, FOOTER_BUTTON};
 
 impl ApiClient {
@@ -19,6 +20,74 @@ impl ApiClient {
             None => {}
         }
     }
+
+    /// "Reset/Remove the sample workspace?" before existing sample items are replaced or deleted.
+    pub(crate) fn render_confirm_sample_action(&mut self, ctx: &egui::Context) {
+        let Some(action) = self.confirm_sample_action else {
+            return;
+        };
+        match confirm_sample_action_dialog(ctx, action) {
+            Some(true) => {
+                self.confirm_sample_action = None;
+                match action {
+                    SampleAction::Load => self.load_sample_workspace(),
+                    SampleAction::Remove => self.remove_sample_workspace(),
+                }
+            }
+            Some(false) => self.confirm_sample_action = None,
+            None => {}
+        }
+    }
+}
+
+/// `Some(true)` = confirmed, `Some(false)` = cancelled, `None` = still open.
+fn confirm_sample_action_dialog(ctx: &egui::Context, action: SampleAction) -> Option<bool> {
+    let t = tokens();
+    let mut choice = None;
+    let (title, body, button) = match action {
+        SampleAction::Load => (
+            "Reset the sample workspace?",
+            "This replaces the Sample workspace collection, both sample environments and the \
+             sample runner preset with fresh copies. Everything in them is lost, including \
+             requests you added to the collection and edited variables or data rows. \
+             This can't be undone.",
+            "Reset",
+        ),
+        SampleAction::Remove => (
+            "Remove the sample workspace?",
+            "This deletes the Sample workspace collection, both sample environments and the \
+             sample runner preset, including requests you added to the collection and edited \
+             variables or data rows. This can't be undone.",
+            "Remove",
+        ),
+    };
+    let res = AppModal::new("confirm_sample_action", title)
+        .size(ModalSize::Sm)
+        .dismiss_on_backdrop(true)
+        .show_with_footer(
+            ctx,
+            |ui, _first| {
+                ui.label(egui::RichText::new(body).color(t.text).size(t.fs_body));
+            },
+            |ui| {
+                if ui
+                    .add(danger_button(button).min_size(FOOTER_BUTTON))
+                    .clicked()
+                {
+                    choice = Some(true);
+                }
+                if ui
+                    .add(secondary_button("Cancel").min_size(FOOTER_BUTTON))
+                    .clicked()
+                {
+                    choice = Some(false);
+                }
+            },
+        );
+    if res.close_requested {
+        choice = Some(false);
+    }
+    choice
 }
 
 /// `Some(true)` = load the sample, `Some(false)` = start empty, `None` = still open.
@@ -27,7 +96,7 @@ fn sample_offer_dialog(ctx: &egui::Context) -> Option<bool> {
     let mut choice = None;
     let res = AppModal::new("sample_offer", "Welcome to Rusty Requester")
         .size(ModalSize::Sm)
-        .dismiss_on_backdrop(true)
+        .dismiss_on_backdrop(false)
         .show_with_footer(
             ctx,
             |ui, _first| {
@@ -103,6 +172,67 @@ mod tests {
         .textures_delta
         .clear();
         assert_eq!(press(&ctx, egui::Key::Enter), None);
+    }
+
+    fn press_confirm(ctx: &egui::Context, key: egui::Key, action: SampleAction) -> Option<bool> {
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut choice = None;
+        ctx.run_ui(input, |ui| {
+            choice = confirm_sample_action_dialog(ui.ctx(), action);
+        })
+        .textures_delta
+        .clear();
+        choice
+    }
+
+    #[test]
+    fn offer_ignores_a_backdrop_click() {
+        let ctx = egui::Context::default();
+        let click = |pressed| egui::Event::PointerButton {
+            pos: egui::pos2(2.0, 2.0),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(egui::pos2(2.0, 2.0))],
+            vec![click(true)],
+            vec![click(false)],
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                assert_eq!(sample_offer_dialog(ui.ctx()), None);
+            })
+            .textures_delta
+            .clear();
+        }
+    }
+
+    #[test]
+    fn confirm_waits_for_an_answer_and_escape_cancels() {
+        for action in [SampleAction::Load, SampleAction::Remove] {
+            let ctx = egui::Context::default();
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                assert_eq!(confirm_sample_action_dialog(ui.ctx(), action), None);
+            })
+            .textures_delta
+            .clear();
+            assert_eq!(press_confirm(&ctx, egui::Key::Enter, action), None);
+            assert_eq!(press_confirm(&ctx, egui::Key::Escape, action), Some(false));
+        }
     }
 
     #[test]
