@@ -364,6 +364,8 @@ fn trash_button(ui: &mut egui::Ui) -> egui::Response {
             if hovered { t.danger } else { t.muted },
         );
     }
+    paint_focus_ring(ui, &resp);
+    name_control(&resp, "Delete environment");
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text("Delete environment")
 }

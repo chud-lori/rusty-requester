@@ -1414,7 +1414,14 @@ fn render_json_gutter(
                             )
                             .frame(false),
                         );
-                        if resp.clicked() {
+                        let label = if matches!(d.fold, FoldState::Open) {
+                            "Fold block"
+                        } else {
+                            "Unfold block"
+                        };
+                        paint_focus_ring(ui, &resp);
+                        name_control(&resp, label);
+                        if resp.on_hover_text(label).clicked() {
                             toggle_fold = Some(d.line_no);
                         }
                     }
@@ -1562,6 +1569,7 @@ fn render_body_view_selector(
                     .min_size(egui::vec2(54.0, 28.0)),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            paint_focus_ring(ui, &resp);
             if selected {
                 let y = resp.rect.bottom() - 1.0;
                 ui.painter().line_segment(

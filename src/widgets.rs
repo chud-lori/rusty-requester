@@ -39,10 +39,33 @@ pub fn text_edit_no_frame() -> egui::Frame {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2))
 }
 
+/// Keyboard focus ring for controls that paint themselves or override the button stroke.
+pub fn paint_focus_ring(ui: &egui::Ui, resp: &egui::Response) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            resp.rect.shrink(0.5),
+            egui::CornerRadius::same(4),
+            egui::Stroke::new(1.0, accent()),
+            egui::StrokeKind::Middle,
+        );
+    }
+}
+
+/// Screen-reader name for an icon-only control, which egui would read as its glyph or nothing.
+pub fn name_control(resp: &egui::Response, label: &str) {
+    resp.ctx.accesskit_node_builder(resp.id, |node| {
+        if node.role() == egui::Role::Unknown {
+            node.set_role(egui::Role::Button);
+        }
+        node.set_label(label);
+    });
+}
+
 /// Square X/close button; neutral on hover, since closing is not destructive.
 pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
     let size = egui::vec2(20.0, 20.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    name_control(&resp, hover_text);
     if ui.is_rect_visible(rect) {
         let hovered = resp.hovered();
         if hovered {
@@ -58,6 +81,7 @@ pub fn close_x_button(ui: &mut egui::Ui, hover_text: &str) -> egui::Response {
             color,
         );
     }
+    paint_focus_ring(ui, &resp);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(hover_text)
 }
@@ -103,6 +127,7 @@ pub fn tab_button_with_dot<T: PartialEq + Copy>(
         .corner_radius(egui::CornerRadius::same(4))
         .min_size(egui::vec2(90.0, 30.0));
     let resp = add_ghost_button(ui, btn).on_hover_cursor(egui::CursorIcon::PointingHand);
+    paint_focus_ring(ui, &resp);
     if show_dot && ui.is_rect_visible(resp.rect) {
         let font = egui::FontId::new(size, egui::FontFamily::Proportional);
         let label_w = ui
@@ -562,6 +587,15 @@ pub fn render_kv_table(
                                 } else {
                                     "Enable row"
                                 });
+                            paint_focus_ring(ui, &toggle_resp);
+                            name_control(
+                                &toggle_resp,
+                                if row.enabled {
+                                    "Disable row"
+                                } else {
+                                    "Enable row"
+                                },
+                            );
                             (cells[0], cells[1]) = (handle_rect, toggle_resp.rect);
                             row_has_focus |= toggle_resp.has_focus();
                             if toggle_resp.clicked() {
@@ -665,6 +699,15 @@ pub fn render_kv_table(
                                     } else {
                                         "Store this value in the system keychain"
                                     });
+                                paint_focus_ring(ui, &lock_resp);
+                                name_control(
+                                    &lock_resp,
+                                    if row.secret {
+                                        "Stored in the system keychain"
+                                    } else {
+                                        "Store this value in the system keychain"
+                                    },
+                                );
                                 row_has_focus |= lock_resp.has_focus();
                                 if lock_resp.clicked() {
                                     row.secret = !row.secret;
@@ -691,6 +734,8 @@ pub fn render_kv_table(
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text("Remove row");
+                            paint_focus_ring(ui, &remove_resp);
+                            name_control(&remove_resp, "Remove row");
                             row_has_focus |= remove_resp.has_focus();
                             if remove_resp.clicked() {
                                 to_remove = Some(i);
@@ -982,6 +1027,9 @@ pub fn render_single_tab(
         }
     }
 
+    paint_focus_ring(ui, &resp);
+    name_control(&resp, name);
+
     let close_rect = egui::Rect::from_min_size(
         egui::pos2(rect.right() - 22.0, rect.center().y - 9.0),
         egui::vec2(18.0, 18.0),
@@ -1006,6 +1054,9 @@ pub fn render_single_tab(
             color,
         );
     }
+    paint_focus_ring(ui, &close_resp);
+    name_control(&close_resp, "Close tab");
+    let close_resp = close_resp.on_hover_text("Close tab");
 
     if close_resp.clicked() {
         action = TabAction::Close;
@@ -1163,6 +1214,7 @@ impl HandCursor for egui::Response {
 pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Response {
     let size = egui::vec2(22.0, 20.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    name_control(&resp, hover_text);
     if ui.is_rect_visible(rect) {
         let color = if resp.hovered() { text() } else { muted() };
         if resp.hovered() {
@@ -1177,6 +1229,7 @@ pub fn icon_btn(ui: &mut egui::Ui, icon: &str, hover_text: &str) -> egui::Respon
             color,
         );
     }
+    paint_focus_ring(ui, &resp);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(hover_text)
 }
@@ -1347,6 +1400,8 @@ fn menu_item_impl(ui: &mut egui::Ui, icon: &str, label: &str, danger: bool) -> e
             label_color,
         );
     }
+    paint_focus_ring(ui, &resp);
+    name_control(&resp, label);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1377,6 +1432,9 @@ pub fn list_row(ui: &mut egui::Ui, row: ListRow<'_>, sense: egui::Sense) -> egui
     let enabled = ui.is_enabled();
     if ui.is_rect_visible(rect) {
         paint_list_row(ui, rect, &resp, &row, enabled);
+    }
+    if sense.senses_click() {
+        name_control(&resp, row.label);
     }
     if enabled && sense.senses_click() {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1717,13 +1775,15 @@ fn render_json_tree_inner(
                 let font = egui::FontId::monospace(12.5);
                 if !key.is_empty() {
                     let key_text = format!("{}:", key);
-                    let key_galley =
-                        ui.painter()
-                            .layout_no_wrap(key_text.clone(), font.clone(), accent());
+                    let key_galley = ui.painter().layout_no_wrap(
+                        key_text.clone(),
+                        font.clone(),
+                        tokens().accent_text,
+                    );
                     ui.painter().galley(
                         egui::pos2(x, y - key_galley.size().y / 2.0),
                         key_galley.clone(),
-                        accent(),
+                        tokens().accent_text,
                     );
                     x += key_galley.size().x + 6.0;
                 }
@@ -2143,6 +2203,53 @@ mod tests {
     use super::{kv_preview_target, normalize_link, reorder_move, short_path, url_at};
     use crate::model::{HttpMethod, Theme};
     use crate::theme::{elevated, text, with_alpha};
+
+    #[test]
+    fn icon_controls_get_a_button_role_and_a_readable_name() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut nodes = vec![];
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                super::icon_btn(ui, egui_phosphor::regular::COPY, "Copy response");
+                let glyph = ui.add(egui::Button::new(egui_phosphor::regular::X));
+                super::name_control(&glyph, "Remove row");
+            });
+            out.textures_delta.clear();
+            nodes = out.platform_output.accesskit_update.unwrap().nodes;
+        }
+        for label in ["Copy response", "Remove row"] {
+            assert!(
+                nodes
+                    .iter()
+                    .any(|(_, n)| n.label() == Some(label) && n.role() == egui::Role::Button),
+                "no button named {label:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn focused_icon_button_paints_a_focus_ring() {
+        let ctx = egui::Context::default();
+        let id = std::cell::Cell::new(None);
+        let mut shapes = vec![];
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let resp = super::icon_btn(ui, egui_phosphor::regular::COPY, "Copy");
+                if id.get().is_none() {
+                    resp.request_focus();
+                }
+                id.set(Some(resp.id));
+            });
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        let accent = crate::theme::accent();
+        assert!(shapes.iter().any(|s| matches!(
+            &s.shape,
+            egui::Shape::Rect(r) if r.stroke.color == accent && r.stroke.width > 0.0
+        )));
+    }
 
     #[test]
     fn kv_preview_target_counts_rows_above_pointer() {

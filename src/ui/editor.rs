@@ -523,6 +523,8 @@ impl ApiClient {
                             color,
                         );
                     }
+                    paint_focus_ring(ui, &plus_resp);
+                    name_control(&plus_resp, "New request");
                     if plus_resp
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .on_hover_text("New request (unsaved)")
@@ -683,6 +685,9 @@ impl ApiClient {
                             .font(egui::TextStyle::Monospace)
                             .frame(text_edit_no_frame()),
                     );
+                    if std::mem::take(&mut self.url_focus_pending) {
+                        url_edit.request_focus();
+                    }
                     if url_edit.changed() {
                         let trimmed = self.editing_url.trim_start();
                         let looks_like_curl = trimmed.starts_with("curl ")
@@ -936,7 +941,11 @@ impl ApiClient {
                 // Postman-style subtle action links on the right, not
                 // tacked-on buttons.
                 if ui
-                    .link(egui::RichText::new("Beautify").size(11.5).color(accent()))
+                    .link(
+                        egui::RichText::new("Beautify")
+                            .size(11.5)
+                            .color(tokens().accent_text),
+                    )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text("Pretty-print JSON")
                     .clicked()
