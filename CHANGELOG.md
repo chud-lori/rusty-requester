@@ -46,6 +46,13 @@ upgrades read old files cleanly.
   environment selected". The request is still sent. (#128)
 
 ### Fixed
+- **Collection import keeps variables and form bodies.** A collection's
+  variables now arrive as an environment named after the collection, and the
+  import toast names it. An exported environment file imports as an
+  environment from the same **Import collection file** picker instead of
+  failing to parse. `urlencoded` and `formdata` bodies land in the
+  x-www-form-urlencoded and form-data body modes; file parts are skipped.
+  (#129)
 - A request that fails to send names the reason, such as "Connection
   refused" or a DNS or certificate error, instead of repeating the URL.
   The URL moves to a line under it. (#126)
