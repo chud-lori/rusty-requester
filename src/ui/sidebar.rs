@@ -495,17 +495,25 @@ impl ApiClient {
             return;
         }
 
+        let mut reopen: Option<(HttpMethod, String)> = None;
         egui::ScrollArea::vertical()
             .id_salt("history_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let entries = self.state.history.clone();
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs() as i64);
                 for entry in &entries {
                     let sc = status_color(&entry.status);
                     let (rect, resp) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 50.0),
                         egui::Sense::click(),
                     );
+                    let resp = resp.on_hover_text("Open in a new tab");
+                    if resp.clicked() {
+                        reopen = Some((entry.method.clone(), entry.url.clone()));
+                    }
                     if ui.is_rect_visible(rect) {
                         if resp.hovered() {
                             ui.painter()
@@ -529,6 +537,13 @@ impl ApiClient {
                             egui::FontId::proportional(tokens().fs_caption),
                             sc,
                         );
+                        ui.painter().text(
+                            egui::pos2(rect.right() - 8.0, method_y),
+                            egui::Align2::RIGHT_CENTER,
+                            age_label(now, entry.timestamp),
+                            egui::FontId::proportional(tokens().fs_caption),
+                            muted(),
+                        );
 
                         // URL beneath
                         let url_font = egui::FontId::proportional(tokens().fs_body);
@@ -546,6 +561,9 @@ impl ApiClient {
                     ui.add_space(2.0);
                 }
             });
+        if let Some((method, url)) = reopen {
+            self.new_draft_request_with(method, url);
+        }
     }
 
     pub(crate) fn render_folder(
@@ -867,11 +885,15 @@ impl ApiClient {
             }
 
             if let Some(del_id) = to_delete {
-                if let Some(f) = self.folder_at_path_mut(&path) {
-                    f.requests.retain(|r| r.id != del_id);
-                }
+                let removed = self.folder_at_path_mut(&path).and_then(|f| {
+                    let i = f.requests.iter().position(|r| r.id == del_id)?;
+                    Some((i, f.requests.remove(i)))
+                });
                 self.prune_stale_tabs();
                 self.save_state();
+                if let Some((i, req)) = removed {
+                    self.offer_undo_delete(path.clone(), i, req);
+                }
             }
 
             for subfolder in &folder.subfolders {
@@ -1329,13 +1351,34 @@ fn brand_header(
     });
 }
 
+/// Age of a history entry for its row, from Unix seconds.
+fn age_label(now: i64, then: i64) -> String {
+    let secs = (now - then).max(0);
+    match secs {
+        0..=59 => "just now".to_string(),
+        60..=3599 => format!("{} min ago", secs / 60),
+        3600..=86399 => format!("{} h ago", secs / 3600),
+        _ => format!("{} d ago", secs / 86400),
+    }
+}
+
 /// Move `items[from_index]` so it lands at `to_index`. Indices are
 /// final positions in the vec — no "insert before" adjustment; the
 /// old `to_index - 1` when moving right made the last slot
 /// unreachable. Callers bounds-check both indices.
 #[cfg(test)]
 mod tests {
-    use super::reorder_move;
+    use super::{age_label, reorder_move};
+
+    #[test]
+    fn history_age_reads_in_the_largest_whole_unit() {
+        let now = 1_000_000;
+        assert_eq!(age_label(now, now - 5), "just now");
+        assert_eq!(age_label(now, now - 3 * 60 - 20), "3 min ago");
+        assert_eq!(age_label(now, now - 2 * 3600), "2 h ago");
+        assert_eq!(age_label(now, now - 3 * 86400), "3 d ago");
+        assert_eq!(age_label(now, now + 30), "just now");
+    }
 
     #[test]
     fn reorder_to_last_position() {
