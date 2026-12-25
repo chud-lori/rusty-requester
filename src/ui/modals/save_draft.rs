@@ -367,16 +367,16 @@ impl ApiClient {
     /// closes the tab or explicitly saves it to a folder via the tab's
     /// right-click menu.
     pub(crate) fn new_draft_request(&mut self) {
-        self.new_draft_request_with_url(String::new());
+        self.new_draft_request_with(HttpMethod::GET, String::new());
     }
 
-    /// `new_draft_request` with the URL bar pre-filled.
-    pub(crate) fn new_draft_request_with_url(&mut self, url: String) {
+    /// `new_draft_request` with the method and URL bar pre-filled.
+    pub(crate) fn new_draft_request_with(&mut self, method: HttpMethod, url: String) {
         let draft = Request {
             id: Uuid::new_v4().to_string(),
             name: "Untitled".to_string(),
             description: String::new(),
-            method: HttpMethod::GET,
+            method,
             url,
             query_params: vec![],
             path_params: vec![],
