@@ -116,11 +116,11 @@ pub fn export_workspace_with_environments_to_dir(
     fs::create_dir_all(root).map_err(|e| format!("Create export directory: {}", e))?;
 
     let requests_root = root.join(REQUESTS_DIR);
-    replace_managed_dir(&requests_root, "requests")?;
+    replace_managed_dir(root, &requests_root, "requests")?;
     fs::create_dir_all(&requests_root).map_err(|e| format!("Create request directory: {}", e))?;
 
     let environments_root = root.join(ENVIRONMENTS_DIR);
-    replace_managed_dir(&environments_root, "environments")?;
+    replace_managed_dir(root, &environments_root, "environments")?;
     fs::create_dir_all(&environments_root)
         .map_err(|e| format!("Create environments directory: {}", e))?;
     write_workspace_gitignore(root)?;
@@ -243,7 +243,7 @@ struct EnvironmentFile {
     environment: Environment,
 }
 
-fn replace_managed_dir(path: &Path, label: &str) -> Result<(), String> {
+fn replace_managed_dir(root: &Path, path: &Path, label: &str) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
     }
@@ -254,6 +254,17 @@ fn replace_managed_dir(path: &Path, label: &str) -> Result<(), String> {
     }
     if !meta.is_dir() {
         return Err(format!("Refusing to replace non-directory {} path", label));
+    }
+    // Without a manifest the directory is the user's, not an earlier export.
+    let has_entries = fs::read_dir(path)
+        .map_err(|e| format!("Inspect {} directory: {}", label, e))?
+        .next()
+        .is_some();
+    if has_entries && !root.join(MANIFEST_FILE).is_file() {
+        return Err(format!(
+            "Refusing to replace {}/ in a folder without {}. Choose an empty folder or an existing workspace.",
+            label, MANIFEST_FILE
+        ));
     }
     fs::remove_dir_all(path).map_err(|e| format!("Clean {} files: {}", label, e))
 }
@@ -1876,6 +1887,20 @@ mod tests {
         let _ = fs::remove_file(root.join(REQUESTS_DIR));
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(outside);
+    }
+
+    #[test]
+    fn export_keeps_existing_requests_directory_in_a_non_workspace_folder() {
+        let root = temp_workspace("foreign-requests");
+        fs::create_dir_all(root.join(REQUESTS_DIR)).unwrap();
+        fs::write(root.join(REQUESTS_DIR).join("notes.txt"), "keep me").unwrap();
+
+        let err = export_workspace_to_dir(&fixture_folders(), &root, ExportOptions::default())
+            .unwrap_err();
+
+        assert!(err.contains("Refusing to replace requests/"), "{err}");
+        assert_eq!(read(root.join(REQUESTS_DIR).join("notes.txt")), "keep me");
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
