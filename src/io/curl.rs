@@ -169,6 +169,7 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
     let mut body = String::new();
     let mut auth = Auth::None;
     let mut data_given = false;
+    let mut positional: Vec<String> = Vec::new();
 
     let start = if tokens[0].eq_ignore_ascii_case("curl") {
         1
@@ -197,19 +198,29 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
                 i += 1;
                 if i < tokens.len() {
                     let val = &tokens[i];
-                    if val.starts_with('@') {
-                        body = format!("// file ref skipped: {}", val);
+                    let part = if val.starts_with('@') {
+                        format!("// file ref skipped: {}", val)
                     } else {
-                        body = val.clone();
-                    }
+                        val.clone()
+                    };
+                    push_data(&mut body, &part);
                     data_given = true;
                 }
             }
             "--data-urlencode" => {
                 i += 1;
                 if i < tokens.len() {
-                    body = tokens[i].clone();
+                    push_data(&mut body, &tokens[i]);
                     data_given = true;
+                }
+            }
+            "--json" => {
+                i += 1;
+                if i < tokens.len() {
+                    body.push_str(&tokens[i]);
+                    data_given = true;
+                    headers.push(KvRow::new("Content-Type", "application/json"));
+                    headers.push(KvRow::new("Accept", "application/json"));
                 }
             }
             "-u" | "--user" => {
@@ -275,15 +286,19 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
             s if s.starts_with("--") || (s.starts_with('-') && s.len() > 1) => {
                 // Unknown flag — skip; if next token doesn't look like a flag/URL, skip it too
             }
-            _ => {
-                if url.is_none() {
-                    url = Some(tok.clone());
-                }
-            }
+            _ => positional.push(tok.clone()),
         }
         i += 1;
     }
 
+    // An unknown flag's argument also lands here, so prefer a token with a scheme.
+    let url = url.or_else(|| {
+        positional
+            .iter()
+            .find(|t| t.contains("://"))
+            .or(positional.first())
+            .cloned()
+    });
     let full_url = url.ok_or_else(|| "No URL found".to_string())?;
     let (base_url, query_params) = split_url(&full_url);
 
@@ -330,6 +345,14 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
         assertions: Vec::new(),
         source: None,
     })
+}
+
+/// curl joins repeated `-d` values with `&`.
+fn push_data(body: &mut String, part: &str) {
+    if !body.is_empty() {
+        body.push('&');
+    }
+    body.push_str(part);
 }
 
 fn parse_method(s: &str) -> HttpMethod {
@@ -708,6 +731,24 @@ mod tests {
         assert!(
             matches!(r.auth, Auth::Basic { username, password } if username == "alice" && password == "secret")
         );
+    }
+
+    #[test]
+    fn parse_takes_url_after_unhandled_flags_and_joins_data() {
+        let r =
+            parse_curl("curl -F name=ada -c jar.txt https://api.example.com/upload -d a=1 -d b=2")
+                .unwrap();
+        assert_eq!(r.url, "https://api.example.com/upload");
+        assert_eq!(r.body, "a=1&b=2");
+
+        let r = parse_curl(r#"curl --json '{"a":1}' https://api.example.com/x"#).unwrap();
+        assert_eq!(r.url, "https://api.example.com/x");
+        assert_eq!(r.method, HttpMethod::POST);
+        assert_eq!(r.body, r#"{"a":1}"#);
+        assert!(r
+            .headers
+            .iter()
+            .any(|h| h.key == "Content-Type" && h.value == "application/json"));
     }
 
     #[test]
