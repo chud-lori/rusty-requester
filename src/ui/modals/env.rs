@@ -1,3 +1,4 @@
+use super::delete_folder::confirm_delete_dialog;
 use super::*;
 use crate::ui::modal::{AppModal, ModalSize};
 
@@ -139,6 +140,27 @@ impl ApiClient {
         ctx.data_mut(|d| d.insert_temp(tab_id, tab));
         if res.close_requested {
             self.show_env_modal = false;
+            self.confirm_delete_env_id = None;
+        }
+        if delete_id.is_some() {
+            self.confirm_delete_env_id = delete_id.take();
+        }
+        if let Some(id) = self.confirm_delete_env_id.clone() {
+            match self.state.environments.iter().find(|e| e.id == id) {
+                Some(env) => {
+                    let message = env_delete_message(env);
+                    let name = env.name.clone();
+                    match confirm_delete_dialog(ctx, "confirm_delete_env", &name, &message) {
+                        Some(true) => {
+                            self.confirm_delete_env_id = None;
+                            delete_id = Some(id);
+                        }
+                        Some(false) => self.confirm_delete_env_id = None,
+                        None => {}
+                    }
+                }
+                None => self.confirm_delete_env_id = None,
+            }
         }
 
         if create_env {
@@ -346,7 +368,23 @@ enum EnvTab {
     Compare,
 }
 
-/// Danger colour on hover only; the delete it triggers has no confirm step.
+/// Body of the "Delete environment?" confirm: what the delete takes with it.
+fn env_delete_message(env: &Environment) -> String {
+    let n = env.variables.len();
+    let vars = if n == 1 { "variable" } else { "variables" };
+    let cookies = if env.cookies.is_empty() {
+        String::new()
+    } else {
+        let c = env.cookies.len();
+        format!(
+            " and {c} stored {}",
+            if c == 1 { "cookie" } else { "cookies" }
+        )
+    };
+    format!("This deletes {n} {vars}{cookies}. This can't be undone.")
+}
+
+/// Danger colour on hover only; the delete it triggers asks to confirm first.
 fn trash_button(ui: &mut egui::Ui) -> egui::Response {
     let t = tokens();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
@@ -499,5 +537,43 @@ fn enabled_suffix(enabled: bool) -> &'static str {
         ""
     } else {
         " (disabled)"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(vars: usize, cookies: usize) -> Environment {
+        let row = KvRow {
+            enabled: true,
+            key: "k".to_string(),
+            value: "v".to_string(),
+            description: String::new(),
+            secret: false,
+            secret_ref: String::new(),
+        };
+        Environment {
+            id: "e".to_string(),
+            name: "Staging".to_string(),
+            variables: vec![row; vars],
+            cookies: vec![
+                serde_json::from_value(serde_json::json!({"name": "s", "value": "v"}))
+                    .unwrap();
+                cookies
+            ],
+        }
+    }
+
+    #[test]
+    fn delete_confirm_states_what_is_lost() {
+        assert_eq!(
+            env_delete_message(&env(20, 0)),
+            "This deletes 20 variables. This can't be undone."
+        );
+        assert_eq!(
+            env_delete_message(&env(1, 1)),
+            "This deletes 1 variable and 1 stored cookie. This can't be undone."
+        );
     }
 }

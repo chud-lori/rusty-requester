@@ -36,10 +36,29 @@ pub fn is_sensitive_key(key: &str) -> bool {
         || normalized.contains("session")
 }
 
-/// Redacts any URL query string and fragment content for display. The
-/// path remains visible, but query and fragment payloads become `...`.
+/// The `user:password` part of `scheme://user:password@host/...`, if any.
+pub fn url_userinfo(url: &str) -> Option<&str> {
+    let rest = &url[url.find("://")? + 3..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    authority.rfind('@').map(|at| &authority[..at])
+}
+
+fn redact_url_userinfo(url: &str) -> String {
+    match url_userinfo(url) {
+        Some(userinfo) => url.replacen(
+            &format!("{}@", userinfo),
+            &format!("{}@", REDACTED_VALUE),
+            1,
+        ),
+        None => url.to_string(),
+    }
+}
+
+/// Redacts URL credentials, query string and fragment content for display.
+/// The host and path remain visible; query and fragment payloads become `...`.
 pub fn redact_url_query_and_fragment(url: &str) -> String {
-    let trimmed = url.trim();
+    let trimmed = redact_url_userinfo(url.trim());
+    let trimmed = trimmed.as_str();
     if trimmed.is_empty() {
         return String::new();
     }
@@ -104,9 +123,10 @@ pub fn redact_header_value(key: &str, value: &str) -> String {
     REDACTED_VALUE.to_string()
 }
 
-/// Redact URL query values whose keys look sensitive and hide fragments.
+/// Redact URL credentials and query values whose keys look sensitive, and hide fragments.
 pub fn redact_url_sensitive_query_values(url: &str) -> String {
-    let trimmed = url.trim();
+    let trimmed = redact_url_userinfo(url.trim());
+    let trimmed = trimmed.as_str();
     if trimmed.is_empty() {
         return String::new();
     }
@@ -319,6 +339,23 @@ mod tests {
         assert_eq!(
             redact_body_text("username=ada&access_token=abc"),
             "username=ada&access_token=<redacted>"
+        );
+    }
+
+    #[test]
+    fn url_redaction_hides_credentials() {
+        let url = "https://admin:hunter2@api.example.com/users?page=2";
+        assert_eq!(
+            redact_url_query_and_fragment(url),
+            "https://<redacted>@api.example.com/users?..."
+        );
+        assert_eq!(
+            redact_url_sensitive_query_values(url),
+            "https://<redacted>@api.example.com/users?page=2"
+        );
+        assert_eq!(
+            redact_url_query_and_fragment("https://api.example.com/a@b"),
+            "https://api.example.com/a@b"
         );
     }
 

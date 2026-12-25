@@ -21,6 +21,10 @@ upgrades read old files cleanly.
   its path. Pasted cURL commands keep `-F name=@path` as a file part and
   `-F name=value` as a text field. Workspace sync writes file parts to a
   `body:multipart:files` block. (#130)
+- **Undo for deleted requests.** Deleting a request from the sidebar shows
+  a "Request deleted" toast with an Undo button for a few seconds.
+  Deleting an environment now asks first and says how many variables and
+  cookies go with it. (#127)
 - **Sample workspace on first launch.** A fresh install offers a sample
   collection, two environments and a runner preset that show variables,
   tests, extractors, code snippets and the Collection Runner with data rows.
@@ -44,14 +48,29 @@ upgrades read old files cleanly.
   Ctrl+Tab and Ctrl+Shift+Tab switch tabs, and the actions palette has
   "Switch to next environment". `docs/accessibility.md` lists each workflow
   and what egui still can't do. (#35)
+- Sending a request that still holds a `{{variable}}` with no value shows
+  a toast naming it, such as "No value for {{token}} in Staging" or "No
+  environment selected". The request is still sent. (#128)
 
 ### Fixed
+- **Collection import keeps variables and form bodies.** A collection's
+  variables now arrive as an environment named after the collection, and the
+  import toast names it. An exported environment file imports as an
+  environment from the same **Import collection file** picker instead of
+  failing to parse. `urlencoded` and `formdata` bodies land in the
+  x-www-form-urlencoded and form-data body modes; file parts are skipped.
+  (#129)
+- A request that fails to send names the reason, such as "Connection
+  refused" or a DNS or certificate error, instead of repeating the URL.
+  The URL moves to a line under it. (#126)
 - Icon buttons, request tabs and section tabs show a focus ring when reached
   with Tab, and icon-only buttons have tooltips and screen-reader names.
 - Opening a dialog no longer leaves the field behind it taking keystrokes,
   and closing it puts focus back where it was.
 - Snippet comments and `true` / `false` / `null` in the dark JSON view, plus
   the Beautify link and JSON tree keys on Postman, now meet 4.5:1 contrast.
+- Clicking a History entry opens its method and URL in a new tab, and
+  each entry shows how long ago it was sent. (#132)
 
 ## [0.30.3] — 2026-12-08
 

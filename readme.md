@@ -150,9 +150,8 @@ server sends bytes back. The headline guarantees:
 You still own: SSRF from your own machine (`localhost`, internal IPs),
 files you explicitly save and then open in a vulnerable downstream app,
 and plaintext local data under your home directory or collection Git folders.
-App data stays local. Workspace backups are written `0600` inside a `0700`
-directory; `data.json` itself is created with whatever mode your umask gives
-it, so check that if your umask is permissive. Collection exports mask secrets
+App data stays local. On macOS and Linux, `data.json` and workspace backups
+are written `0600`, and backups sit inside a `0700` directory. Collection exports mask secrets
 by default, but a private repo is access control, not encryption. Full threat
 model and vulnerability reporting in
 [`SECURITY.md`](./SECURITY.md).
@@ -313,9 +312,8 @@ All edits auto-save to a single local JSON file. Nothing leaves your machine:
 
 > **Security note:** `data.json` is a plaintext file holding your
 > requests **and any tokens or passwords you put into Auth or
-> Environment variables**. Rusty Requester trusts your home
-> directory's permissions to protect it; the file is written with
-> your umask's default mode, not forced to `0600`. Don't commit it to a
+> Environment variables**. On macOS and Linux it is written `0600`
+> (readable only by you), but it is not encrypted. Don't commit it to a
 > repo, don't share it with anyone you wouldn't share your tokens
 > with, and consider symlinking it onto an encrypted volume if your
 > setup warrants it. To keep a value out of the file entirely, mark the
