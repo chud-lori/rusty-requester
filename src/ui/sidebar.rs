@@ -867,11 +867,15 @@ impl ApiClient {
             }
 
             if let Some(del_id) = to_delete {
-                if let Some(f) = self.folder_at_path_mut(&path) {
-                    f.requests.retain(|r| r.id != del_id);
-                }
+                let removed = self.folder_at_path_mut(&path).and_then(|f| {
+                    let i = f.requests.iter().position(|r| r.id == del_id)?;
+                    Some((i, f.requests.remove(i)))
+                });
                 self.prune_stale_tabs();
                 self.save_state();
+                if let Some((i, req)) = removed {
+                    self.offer_undo_delete(path.clone(), i, req);
+                }
             }
 
             for subfolder in &folder.subfolders {

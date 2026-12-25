@@ -13,7 +13,12 @@ impl ApiClient {
         };
         let name = folder.name.clone();
         let count = folder_request_count(folder);
-        match confirm_delete_folder_dialog(ctx, &name, count) {
+        let requests = if count == 1 { "request" } else { "requests" };
+        let message = format!(
+            "This deletes {} {}, including those in subfolders. This can't be undone.",
+            count, requests
+        );
+        match confirm_delete_dialog(ctx, "confirm_delete_folder", &name, &message) {
             Some(true) => {
                 self.confirm_delete_folder_id = None;
                 self.delete_folder(&folder_id);
@@ -34,26 +39,24 @@ pub(crate) fn folder_request_count(folder: &Folder) -> usize {
             .sum::<usize>()
 }
 
+/// "Delete '<name>'?" with `message` as the body.
 /// `Some(true)` = Delete clicked, `Some(false)` = cancelled, `None` = still open.
-fn confirm_delete_folder_dialog(ctx: &egui::Context, name: &str, count: usize) -> Option<bool> {
+pub(crate) fn confirm_delete_dialog(
+    ctx: &egui::Context,
+    id_salt: &str,
+    name: &str,
+    message: &str,
+) -> Option<bool> {
     let t = tokens();
     let mut choice = None;
     let title = format!("Delete '{}'?", name);
-    let res = AppModal::new("confirm_delete_folder", &title)
+    let res = AppModal::new(id_salt, &title)
         .size(ModalSize::Sm)
         .dismiss_on_backdrop(true)
         .show_with_footer(
             ctx,
             |ui, _first| {
-                let requests = if count == 1 { "request" } else { "requests" };
-                ui.label(
-                    egui::RichText::new(format!(
-                        "This deletes {} {}, including those in subfolders. This can't be undone.",
-                        count, requests
-                    ))
-                    .color(t.text)
-                    .size(t.fs_body),
-                );
+                ui.label(egui::RichText::new(message).color(t.text).size(t.fs_body));
             },
             |ui| {
                 if ui
@@ -122,7 +125,7 @@ mod tests {
         };
         let mut choice = None;
         ctx.run_ui(input, |ui| {
-            choice = confirm_delete_folder_dialog(ui.ctx(), "c", 3);
+            choice = confirm_delete_dialog(ui.ctx(), "t", "c", "m");
         })
         .textures_delta
         .clear();
@@ -143,7 +146,7 @@ mod tests {
     fn dialog_stays_open_without_a_choice_and_enter_does_not_delete() {
         let ctx = egui::Context::default();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            assert_eq!(confirm_delete_folder_dialog(ui.ctx(), "c", 3), None);
+            assert_eq!(confirm_delete_dialog(ui.ctx(), "t", "c", "m"), None);
         })
         .textures_delta
         .clear();
@@ -154,7 +157,7 @@ mod tests {
     fn escape_cancels() {
         let ctx = egui::Context::default();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            confirm_delete_folder_dialog(ui.ctx(), "c", 3);
+            confirm_delete_dialog(ui.ctx(), "t", "c", "m");
         })
         .textures_delta
         .clear();
