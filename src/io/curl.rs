@@ -1,4 +1,4 @@
-use crate::model::{Auth, HttpMethod, KvRow, Request};
+use crate::model::{Auth, BodyExt, HttpMethod, KvRow, Request};
 use crate::net::ensure_url_scheme;
 use crate::privacy;
 use uuid::Uuid;
@@ -110,16 +110,102 @@ fn to_curl_inner(req: &Request, redact: bool) -> String {
         parts.push(format!("-b '{}'", esc(&cookie_str)));
     }
 
-    if !req.body.is_empty() {
-        let body = if redact {
-            privacy::redact_body_text(&req.body)
-        } else {
-            req.body.clone()
-        };
-        parts.push(format!("--data-raw '{}'", esc(&body)));
+    match snippet_body(req, redact) {
+        SnippetBody::None => {}
+        SnippetBody::Text { content_type, text } => {
+            if let Some(ct) = content_type {
+                parts.push(format!("-H 'Content-Type: {}'", ct));
+            }
+            parts.push(format!("--data-raw '{}'", esc(&text)));
+        }
+        SnippetBody::Multipart(fields) => {
+            for (k, v) in fields {
+                parts.push(format!("--form-string '{}={}'", esc(&k), esc(&v)));
+            }
+        }
     }
 
     parts.join(" \\\n  ")
+}
+
+/// The body a request sends, in the shape the send path builds it (`net.rs`).
+pub enum SnippetBody {
+    None,
+    /// `content_type` is set when the body mode implies one and no header sets it.
+    Text {
+        content_type: Option<&'static str>,
+        text: String,
+    },
+    Multipart(Vec<(String, String)>),
+}
+
+pub fn snippet_body(req: &Request, redact: bool) -> SnippetBody {
+    let fields = |rows: &[KvRow]| -> Vec<(String, String)> {
+        rows.iter()
+            .filter(|f| f.enabled && !f.key.is_empty())
+            .map(|f| (f.key.clone(), f.value.clone()))
+            .collect()
+    };
+    let redact_text = |text: String| {
+        if redact {
+            privacy::redact_body_text(&text)
+        } else {
+            text
+        }
+    };
+    let typed = |ct: &'static str, text: String| {
+        let has_ct = req
+            .headers
+            .iter()
+            .any(|h| h.enabled && h.key.trim().eq_ignore_ascii_case("content-type"));
+        SnippetBody::Text {
+            content_type: (!has_ct).then_some(ct),
+            text: redact_text(text),
+        }
+    };
+    match &req.body_ext {
+        None if req.body.is_empty() => SnippetBody::None,
+        None => SnippetBody::Text {
+            content_type: None,
+            text: redact_text(req.body.clone()),
+        },
+        Some(BodyExt::FormUrlEncoded { fields: rows }) => {
+            let pairs = fields(rows);
+            if pairs.is_empty() {
+                return SnippetBody::None;
+            }
+            let text = pairs
+                .iter()
+                .map(|(k, v)| format!("{}={}", url_encode(k), url_encode(v)))
+                .collect::<Vec<_>>()
+                .join("&");
+            typed("application/x-www-form-urlencoded", text)
+        }
+        Some(BodyExt::MultipartForm { fields: rows, .. }) => {
+            let pairs: Vec<(String, String)> = fields(rows)
+                .into_iter()
+                .map(|(k, v)| {
+                    let v = if redact {
+                        privacy::redact_sensitive_value(&k, &v)
+                    } else {
+                        v
+                    };
+                    (k, v)
+                })
+                .collect();
+            if pairs.is_empty() {
+                SnippetBody::None
+            } else {
+                SnippetBody::Multipart(pairs)
+            }
+        }
+        Some(BodyExt::GraphQL { variables }) => {
+            let variables: serde_json::Value =
+                serde_json::from_str(variables).unwrap_or(serde_json::json!({}));
+            let body = serde_json::json!({ "query": req.body, "variables": variables });
+            typed("application/json", body.to_string())
+        }
+    }
 }
 
 pub fn build_full_url(base: &str, params: &[KvRow]) -> String {
@@ -169,6 +255,9 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
     let mut body = String::new();
     let mut auth = Auth::None;
     let mut data_given = false;
+    let mut form_fields: Vec<KvRow> = Vec::new();
+    let mut form_files: Vec<KvRow> = Vec::new();
+    let mut positional: Vec<String> = Vec::new();
 
     let start = if tokens[0].eq_ignore_ascii_case("curl") {
         1
@@ -197,19 +286,43 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
                 i += 1;
                 if i < tokens.len() {
                     let val = &tokens[i];
-                    if val.starts_with('@') {
-                        body = format!("// file ref skipped: {}", val);
+                    let part = if val.starts_with('@') {
+                        format!("// file ref skipped: {}", val)
                     } else {
-                        body = val.clone();
-                    }
+                        val.clone()
+                    };
+                    push_data(&mut body, &part);
                     data_given = true;
+                }
+            }
+            "-F" | "--form" | "--form-string" => {
+                i += 1;
+                if i < tokens.len() {
+                    if let Some((name, value)) = tokens[i].split_once('=') {
+                        match value.strip_prefix('@') {
+                            // shortcut: drops ;type= and ;filename= options, until someone needs them.
+                            Some(path) if tok != "--form-string" => form_files
+                                .push(KvRow::new(name, path.split(';').next().unwrap_or(path))),
+                            _ => form_fields.push(KvRow::new(name, value)),
+                        }
+                        data_given = true;
+                    }
                 }
             }
             "--data-urlencode" => {
                 i += 1;
                 if i < tokens.len() {
-                    body = tokens[i].clone();
+                    push_data(&mut body, &tokens[i]);
                     data_given = true;
+                }
+            }
+            "--json" => {
+                i += 1;
+                if i < tokens.len() {
+                    body.push_str(&tokens[i]);
+                    data_given = true;
+                    headers.push(KvRow::new("Content-Type", "application/json"));
+                    headers.push(KvRow::new("Accept", "application/json"));
                 }
             }
             "-u" | "--user" => {
@@ -275,15 +388,19 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
             s if s.starts_with("--") || (s.starts_with('-') && s.len() > 1) => {
                 // Unknown flag — skip; if next token doesn't look like a flag/URL, skip it too
             }
-            _ => {
-                if url.is_none() {
-                    url = Some(tok.clone());
-                }
-            }
+            _ => positional.push(tok.clone()),
         }
         i += 1;
     }
 
+    // An unknown flag's argument also lands here, so prefer a token with a scheme.
+    let url = url.or_else(|| {
+        positional
+            .iter()
+            .find(|t| t.contains("://"))
+            .or(positional.first())
+            .cloned()
+    });
     let full_url = url.ok_or_else(|| "No URL found".to_string())?;
     let (base_url, query_params) = split_url(&full_url);
 
@@ -324,12 +441,27 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
         headers: filtered_headers,
         cookies,
         body,
-        body_ext: None,
+        body_ext: if form_fields.is_empty() && form_files.is_empty() {
+            None
+        } else {
+            Some(BodyExt::MultipartForm {
+                fields: form_fields,
+                files: form_files,
+            })
+        },
         auth,
         extractors: Vec::new(),
         assertions: Vec::new(),
         source: None,
     })
+}
+
+/// curl joins repeated `-d` values with `&`.
+fn push_data(body: &mut String, part: &str) {
+    if !body.is_empty() {
+        body.push('&');
+    }
+    body.push_str(part);
 }
 
 fn parse_method(s: &str) -> HttpMethod {
@@ -711,6 +843,24 @@ mod tests {
     }
 
     #[test]
+    fn parse_takes_url_after_unhandled_flags_and_joins_data() {
+        let r =
+            parse_curl("curl -F name=ada -c jar.txt https://api.example.com/upload -d a=1 -d b=2")
+                .unwrap();
+        assert_eq!(r.url, "https://api.example.com/upload");
+        assert_eq!(r.body, "a=1&b=2");
+
+        let r = parse_curl(r#"curl --json '{"a":1}' https://api.example.com/x"#).unwrap();
+        assert_eq!(r.url, "https://api.example.com/x");
+        assert_eq!(r.method, HttpMethod::POST);
+        assert_eq!(r.body, r#"{"a":1}"#);
+        assert!(r
+            .headers
+            .iter()
+            .any(|h| h.key == "Content-Type" && h.value == "application/json"));
+    }
+
+    #[test]
     fn parse_head_and_file_data_reference() {
         let r = parse_curl("curl -I https://api.example.com/upload --data-binary @payload.json")
             .unwrap();
@@ -796,5 +946,25 @@ mod tests {
         assert!(s.contains("-u 'ada:<redacted>'"));
         assert!(s.contains("\"password\": \"<redacted>\""));
         assert!(!s.contains("secret"));
+    }
+
+    #[test]
+    fn form_flags_import_as_multipart_text_and_file_parts() {
+        let r = parse_curl(
+            "curl https://api.example.com/upload -F 'title=Q3 report' \\
+             -F 'doc=@/tmp/report.pdf;type=application/pdf' --form-string 'handle=@ada'",
+        )
+        .unwrap();
+        assert_eq!(r.method, HttpMethod::POST);
+        assert_eq!(
+            r.body_ext,
+            Some(BodyExt::MultipartForm {
+                fields: vec![
+                    KvRow::new("title", "Q3 report"),
+                    KvRow::new("handle", "@ada")
+                ],
+                files: vec![KvRow::new("doc", "/tmp/report.pdf")],
+            })
+        );
     }
 }

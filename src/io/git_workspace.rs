@@ -1,5 +1,5 @@
 use crate::model::{Auth, BodyExt, Environment, Folder, HttpMethod, KvRow, OAuth2State, Request};
-use crate::privacy::{is_sensitive_key, mask_secret_value, redact_url_query_and_fragment};
+use crate::privacy::{is_sensitive_key, redact_url_query_and_fragment, REDACTED_VALUE};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -116,11 +116,11 @@ pub fn export_workspace_with_environments_to_dir(
     fs::create_dir_all(root).map_err(|e| format!("Create export directory: {}", e))?;
 
     let requests_root = root.join(REQUESTS_DIR);
-    replace_managed_dir(&requests_root, "requests")?;
+    replace_managed_dir(root, &requests_root, "requests")?;
     fs::create_dir_all(&requests_root).map_err(|e| format!("Create request directory: {}", e))?;
 
     let environments_root = root.join(ENVIRONMENTS_DIR);
-    replace_managed_dir(&environments_root, "environments")?;
+    replace_managed_dir(root, &environments_root, "environments")?;
     fs::create_dir_all(&environments_root)
         .map_err(|e| format!("Create environments directory: {}", e))?;
     write_workspace_gitignore(root)?;
@@ -243,7 +243,7 @@ struct EnvironmentFile {
     environment: Environment,
 }
 
-fn replace_managed_dir(path: &Path, label: &str) -> Result<(), String> {
+fn replace_managed_dir(root: &Path, path: &Path, label: &str) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
     }
@@ -254,6 +254,17 @@ fn replace_managed_dir(path: &Path, label: &str) -> Result<(), String> {
     }
     if !meta.is_dir() {
         return Err(format!("Refusing to replace non-directory {} path", label));
+    }
+    // Without a manifest the directory is the user's, not an earlier export.
+    let has_entries = fs::read_dir(path)
+        .map_err(|e| format!("Inspect {} directory: {}", label, e))?
+        .next()
+        .is_some();
+    if has_entries && !root.join(MANIFEST_FILE).is_file() {
+        return Err(format!(
+            "Refusing to replace {}/ in a folder without {}. Choose an empty folder or an existing workspace.",
+            label, MANIFEST_FILE
+        ));
     }
     fs::remove_dir_all(path).map_err(|e| format!("Clean {} files: {}", label, e))
 }
@@ -550,7 +561,7 @@ fn export_environment(environment: &Environment, options: &ExportOptions) -> Env
                 .cookies
                 .into_iter()
                 .map(|mut cookie| {
-                    cookie.value = mask_secret_value(&cookie.value);
+                    cookie.value = mask_export_value(&cookie.value);
                     cookie
                 })
                 .collect();
@@ -781,11 +792,12 @@ fn push_body_blocks(out: &mut String, request: &Request) -> Result<(), String> {
             }
             push_kv_block(out, "body:form", fields);
         }
-        Some(BodyExt::MultipartForm { fields }) => {
+        Some(BodyExt::MultipartForm { fields, files }) => {
             if !request.body.is_empty() {
                 push_rr_text_block(out, "body:raw", &request.body);
             }
             push_kv_block(out, "body:multipart", fields);
+            push_kv_block(out, "body:multipart:files", files);
         }
         Some(BodyExt::GraphQL { variables }) => {
             if !request.body.is_empty() {
@@ -1153,11 +1165,20 @@ impl BlockRrDocument {
                 }),
             ));
         }
-        if let Some(fields) = self.take_dict("body:multipart") {
+        let fields = self.take_dict("body:multipart");
+        let files = self.take_dict("body:multipart:files");
+        if fields.is_some() || files.is_some() {
             return Ok((
                 self.take_block("body:raw").unwrap_or_default(),
                 Some(BodyExt::MultipartForm {
-                    fields: dict_to_rows(fields, self.take_dict("body:multipart:docs")),
+                    fields: dict_to_rows(
+                        fields.unwrap_or_default(),
+                        self.take_dict("body:multipart:docs"),
+                    ),
+                    files: dict_to_rows(
+                        files.unwrap_or_default(),
+                        self.take_dict("body:multipart:files:docs"),
+                    ),
                 }),
             ));
         }
@@ -1412,8 +1433,9 @@ fn mask_body_ext(body_ext: BodyExt, rules: &MaskRules) -> BodyExt {
         BodyExt::FormUrlEncoded { fields } => BodyExt::FormUrlEncoded {
             fields: mask_rows(&fields, rules),
         },
-        BodyExt::MultipartForm { fields } => BodyExt::MultipartForm {
+        BodyExt::MultipartForm { fields, files } => BodyExt::MultipartForm {
             fields: mask_rows(&fields, rules),
+            files,
         },
         BodyExt::GraphQL { variables } => BodyExt::GraphQL { variables },
     }
@@ -1423,12 +1445,21 @@ fn mask_rows(rows: &[KvRow], rules: &MaskRules) -> Vec<KvRow> {
     rows.iter()
         .map(|row| {
             let mut row = row.clone();
-            if should_mask_key(&row.key, rules) {
-                row.value = mask_secret_value(&row.value);
+            if row.secret || should_mask_key(&row.key, rules) {
+                row.value = mask_export_value(&row.value);
             }
             row
         })
         .collect()
+}
+
+/// Written files get a fixed placeholder: the display mask keeps most of a short value.
+fn mask_export_value(value: &str) -> String {
+    if value.is_empty() {
+        String::new()
+    } else {
+        REDACTED_VALUE.to_string()
+    }
 }
 
 fn should_mask_key(key: &str, rules: &MaskRules) -> bool {
@@ -1462,11 +1493,11 @@ fn mask_auth(auth: &Auth) -> Auth {
     match auth {
         Auth::None => Auth::None,
         Auth::Bearer { token } => Auth::Bearer {
-            token: mask_secret_value(token),
+            token: mask_export_value(token),
         },
         Auth::Basic { username, password } => Auth::Basic {
             username: username.clone(),
-            password: mask_secret_value(password),
+            password: mask_export_value(password),
         },
         Auth::OAuth2(state) => Auth::OAuth2(Box::new(mask_oauth2_state(state))),
     }
@@ -1474,9 +1505,9 @@ fn mask_auth(auth: &Auth) -> Auth {
 
 fn mask_oauth2_state(state: &OAuth2State) -> OAuth2State {
     let mut state = state.clone();
-    state.config.client_secret = mask_secret_value(&state.config.client_secret);
-    state.access_token = mask_secret_value(&state.access_token);
-    state.refresh_token = mask_secret_value(&state.refresh_token);
+    state.config.client_secret = mask_export_value(&state.config.client_secret);
+    state.access_token = mask_export_value(&state.access_token);
+    state.refresh_token = mask_export_value(&state.refresh_token);
     state
 }
 
@@ -1766,7 +1797,7 @@ mod tests {
         assert!(!first_request.contains("cookie-secret"));
         assert!(!first_request.contains("form-secret"));
         assert!(!first_request.contains("bearer-secret"));
-        assert!(first_request.contains("query-...cret"));
+        assert!(first_request.contains(REDACTED_VALUE));
         assert!(first_request.contains("https://api.example.com/widgets?...#..."));
 
         let second_request = read(root.join(
@@ -1775,6 +1806,35 @@ mod tests {
         assert!(!second_request.contains("oauth-client-secret"));
         assert!(!second_request.contains("oauth-access-token"));
         assert!(!second_request.contains("oauth-refresh-token"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn default_export_hides_secret_variables_and_short_secrets() {
+        let root = temp_workspace("mask-env");
+        let mut jwt = KvRow::new("jwt", "eyJhbGciOiJIUzI1NiJ9");
+        jwt.secret = true;
+        let environment = Environment {
+            id: "env-1".into(),
+            name: "Prod".into(),
+            variables: vec![jwt, KvRow::new("password", "Pa55word!")],
+            cookies: vec![],
+        };
+
+        export_workspace_with_environments_to_dir(
+            &fixture_folders(),
+            &[environment],
+            &root,
+            ExportOptions::default(),
+        )
+        .unwrap();
+
+        let mut exported = String::new();
+        for entry in fs::read_dir(root.join(ENVIRONMENTS_DIR)).unwrap() {
+            exported.push_str(&read(entry.unwrap().path()));
+        }
+        assert!(!exported.contains("eyJhbG"), "{exported}");
+        assert!(!exported.contains("Pa55"), "{exported}");
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1799,7 +1859,7 @@ mod tests {
 
         assert!(first_request.contains("Bearer header-secret"));
         assert!(!first_request.contains("platform: android"));
-        assert!(first_request.contains("platform: *******"));
+        assert!(first_request.contains(&format!("platform: {REDACTED_VALUE}")));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1879,6 +1939,20 @@ mod tests {
     }
 
     #[test]
+    fn export_keeps_existing_requests_directory_in_a_non_workspace_folder() {
+        let root = temp_workspace("foreign-requests");
+        fs::create_dir_all(root.join(REQUESTS_DIR)).unwrap();
+        fs::write(root.join(REQUESTS_DIR).join("notes.txt"), "keep me").unwrap();
+
+        let err = export_workspace_to_dir(&fixture_folders(), &root, ExportOptions::default())
+            .unwrap_err();
+
+        assert!(err.contains("Refusing to replace requests/"), "{err}");
+        assert_eq!(read(root.join(REQUESTS_DIR).join("notes.txt")), "keep me");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn import_rejects_request_id_mismatch() {
         let root = temp_workspace("id-mismatch");
         export_workspace_to_dir(
@@ -1940,6 +2014,33 @@ mod tests {
         assert_eq!(
             import_workspace_from_dir(&root).unwrap()[0].requests[0].body,
             "line one\nRR_BLOCK\nline two"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn native_rr_round_trips_multipart_file_parts() {
+        let mut folders = fixture_folders();
+        folders[0].requests[0].body = String::new();
+        folders[0].requests[0].body_ext = Some(BodyExt::MultipartForm {
+            fields: vec![],
+            files: vec![KvRow::new("avatar", "uploads/avatar.png")],
+        });
+        let root = temp_workspace("multipart-files");
+
+        export_workspace_to_dir(
+            &folders,
+            &root,
+            ExportOptions {
+                secret_policy: SecretPolicy::Include,
+                ..ExportOptions::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            import_workspace_from_dir(&root).unwrap()[0].requests[0].body_ext,
+            folders[0].requests[0].body_ext
         );
         let _ = fs::remove_dir_all(root);
     }

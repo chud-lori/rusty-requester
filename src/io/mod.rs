@@ -2,7 +2,8 @@ pub mod curl;
 pub mod git_workspace;
 
 use crate::model::{
-    Auth, Folder, HttpMethod, KvRow, OpenApiSource, Request, RequestSource, SyncConfig,
+    Auth, BodyExt, Environment, Folder, HttpMethod, KvRow, OpenApiSource, Request, RequestSource,
+    SyncConfig,
 };
 use crate::privacy::is_sensitive_key;
 use crate::secret_scanner;
@@ -45,7 +46,12 @@ fn export_folders(folders: &[Folder], format: Format) -> Result<String, String> 
     }
 }
 
-pub fn import_from_file(path: &Path) -> Result<Vec<Folder>, String> {
+pub struct Imported {
+    pub folders: Vec<Folder>,
+    pub environments: Vec<Environment>,
+}
+
+pub fn import_from_file(path: &Path) -> Result<Imported, String> {
     let size = std::fs::metadata(path)
         .map_err(|e| format!("Read error: {}", e))?
         .len();
@@ -62,7 +68,38 @@ pub fn import_from_file(path: &Path) -> Result<Vec<Folder>, String> {
     )
 }
 
-pub fn import_from_str(content: &str, ext_hint: &str) -> Result<Vec<Folder>, String> {
+pub fn import_from_str(content: &str, ext_hint: &str) -> Result<Imported, String> {
+    if let Ok(value) = serde_json::from_str::<Value>(content) {
+        if looks_like_environment_export(&value) {
+            let env: EnvironmentExport = serde_json::from_value(value)
+                .map_err(|e| format!("Environment parse error: {}", e))?;
+            return Ok(Imported {
+                folders: Vec::new(),
+                environments: vec![new_environment(&env.name, &env.values)],
+            });
+        }
+        if looks_like_postman(&value) {
+            let pc: PostmanCollection =
+                serde_json::from_value(value).map_err(|e| format!("Postman parse error: {}", e))?;
+            let folder = postman_to_folder(&pc);
+            let environments = if pc.variable.is_empty() {
+                Vec::new()
+            } else {
+                vec![new_environment(&folder.name, &pc.variable)]
+            };
+            return Ok(Imported {
+                folders: regen_ids_all(vec![folder]),
+                environments,
+            });
+        }
+    }
+    Ok(Imported {
+        folders: import_folders_from_str(content, ext_hint)?,
+        environments: Vec::new(),
+    })
+}
+
+fn import_folders_from_str(content: &str, ext_hint: &str) -> Result<Vec<Folder>, String> {
     let is_yaml = ext_hint.eq_ignore_ascii_case("yaml") || ext_hint.eq_ignore_ascii_case("yml");
 
     if is_yaml {
@@ -70,16 +107,10 @@ pub fn import_from_str(content: &str, ext_hint: &str) -> Result<Vec<Folder>, Str
         return Ok(regen_ids_all(folders));
     }
 
-    // JSON: try Postman first (by shape), then our native, then YAML fallback
+    // JSON: OpenAPI by shape, then our native, then YAML fallback
     if let Ok(value) = serde_json::from_str::<Value>(content) {
         if looks_like_openapi(&value) {
             return Ok(regen_ids_all(openapi_to_folders(&value)?));
-        }
-
-        if looks_like_postman(&value) {
-            let pc: PostmanCollection =
-                serde_json::from_value(value).map_err(|e| format!("Postman parse error: {}", e))?;
-            return Ok(regen_ids_all(vec![postman_to_folder(&pc)]));
         }
 
         if let Ok(export) = serde_json::from_value::<Export>(value.clone()) {
@@ -135,6 +166,12 @@ fn looks_like_postman(value: &Value) -> bool {
         }
     }
     false
+}
+
+fn looks_like_environment_export(value: &Value) -> bool {
+    value.get("values").is_some_and(Value::is_array)
+        && value.get("name").is_some_and(Value::is_string)
+        && value.get("item").is_none()
 }
 
 fn looks_like_openapi(value: &Value) -> bool {
@@ -744,6 +781,57 @@ struct PostmanCollection {
     info: PostmanInfo,
     #[serde(default)]
     item: Vec<PostmanItem>,
+    #[serde(default)]
+    variable: Vec<CollectionVariable>,
+}
+
+#[derive(Deserialize)]
+struct EnvironmentExport {
+    name: String,
+    #[serde(default)]
+    values: Vec<CollectionVariable>,
+}
+
+/// One entry of a collection `variable`, environment `values`, or form body array.
+#[derive(Deserialize)]
+struct CollectionVariable {
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    value: Value,
+    #[serde(default)]
+    disabled: bool,
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(rename = "type", default)]
+    kind: String,
+}
+
+fn variable_rows(vars: &[CollectionVariable]) -> Vec<KvRow> {
+    vars.iter()
+        .filter(|v| !v.key.is_empty() && v.kind != "file")
+        .map(|v| KvRow {
+            enabled: v.enabled.unwrap_or(!v.disabled),
+            key: v.key.clone(),
+            value: match &v.value {
+                Value::String(s) => s.clone(),
+                Value::Null => String::new(),
+                other => other.to_string(),
+            },
+            description: String::new(),
+            secret: v.kind == "secret",
+            secret_ref: String::new(),
+        })
+        .collect()
+}
+
+fn new_environment(name: &str, vars: &[CollectionVariable]) -> Environment {
+    Environment {
+        id: Uuid::new_v4().to_string(),
+        name: name.to_string(),
+        variables: variable_rows(vars),
+        cookies: Vec::new(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -794,6 +882,10 @@ struct PostmanBody {
     mode: String,
     #[serde(default)]
     raw: String,
+    #[serde(default)]
+    urlencoded: Vec<CollectionVariable>,
+    #[serde(default)]
+    formdata: Vec<CollectionVariable>,
 }
 
 fn parse_postman_url(v: &serde_json::Value) -> (String, Vec<KvRow>) {
@@ -914,6 +1006,17 @@ fn postman_to_request(name: &str, r: &PostmanRequest) -> Request {
         Some(b) if b.mode == "raw" => b.raw.clone(),
         _ => String::new(),
     };
+    // shortcut: file parts of a formdata body are skipped, until multipart rows can hold a file.
+    let body_ext = match &r.body {
+        Some(b) if b.mode == "urlencoded" => Some(BodyExt::FormUrlEncoded {
+            fields: variable_rows(&b.urlencoded),
+        }),
+        Some(b) if b.mode == "formdata" => Some(BodyExt::MultipartForm {
+            fields: variable_rows(&b.formdata),
+            files: vec![],
+        }),
+        _ => None,
+    };
 
     let auth = r.auth.as_ref().map(postman_auth).unwrap_or(Auth::None);
 
@@ -934,7 +1037,7 @@ fn postman_to_request(name: &str, r: &PostmanRequest) -> Request {
         headers: filtered_headers,
         cookies: Vec::new(),
         body,
-        body_ext: None,
+        body_ext,
         auth: final_auth,
         extractors: Vec::new(),
         assertions: Vec::new(),
@@ -1175,7 +1278,7 @@ mod tests {
             sync: SyncConfig::default(),
         }];
         let s = export_string(&folders, Format::Json).unwrap();
-        let back = import_from_str(&s, "json").unwrap();
+        let back = import_from_str(&s, "json").unwrap().folders;
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].name, "Test");
         assert_eq!(back[0].requests.len(), 1);
@@ -1193,7 +1296,7 @@ mod tests {
             sync: SyncConfig::default(),
         }];
         let s = export_string(&folders, Format::Yaml).unwrap();
-        let back = import_from_str(&s, "yaml").unwrap();
+        let back = import_from_str(&s, "yaml").unwrap().folders;
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].name, "Test");
     }
@@ -1204,7 +1307,7 @@ mod tests {
         let s = export_string(&folders, Format::Json).unwrap();
         assert!(s.contains("\"version\": \"1\""));
 
-        let back = import_from_str(&s, "json").unwrap();
+        let back = import_from_str(&s, "json").unwrap().folders;
         assert_fixture_shape(&back);
         assert_ne!(back[0].id, "collection-1");
         assert_ne!(back[0].requests[0].id, "request-1");
@@ -1216,7 +1319,7 @@ mod tests {
         let s = export_string(&folders, Format::Yaml).unwrap();
         assert!(s.contains("version: '1'"));
 
-        let back = import_from_str(&s, "yaml").unwrap();
+        let back = import_from_str(&s, "yaml").unwrap().folders;
         assert_fixture_shape(&back);
         assert_ne!(back[0].id, "collection-1");
         assert_ne!(back[0].subfolders[0].id, "collection-1-sub");
@@ -1231,7 +1334,7 @@ mod tests {
         assert!(!s.contains("fixture-token"));
         assert!(!s.contains("abc123"));
 
-        let back = import_from_str(&s, "json").unwrap();
+        let back = import_from_str(&s, "json").unwrap().folders;
         assert_eq!(
             back[0].requests[0].cookies[0].value,
             crate::secret_scanner::REDACTED
@@ -1286,7 +1389,7 @@ mod tests {
                 }
             ]
         }"#;
-        let folders = import_from_str(postman, "json").unwrap();
+        let folders = import_from_str(postman, "json").unwrap().folders;
         assert_eq!(folders.len(), 1);
         let root = &folders[0];
         assert_eq!(root.name, "My API");
@@ -1309,7 +1412,7 @@ mod tests {
     fn debug_user_postman_file() {
         let path = "/Users/nurchudlori/Documents/Personal.postman_collection.json";
         let content = std::fs::read_to_string(path).expect("read user file");
-        let result = import_from_str(&content, "json");
+        let result = import_from_str(&content, "json").map(|i| i.folders);
         match result {
             Ok(folders) => {
                 fn walk(f: &Folder, _depth: usize) -> (usize, usize) {
@@ -1348,7 +1451,7 @@ mod tests {
                 }
             }]
         }"#;
-        let folders = import_from_str(postman, "json").unwrap();
+        let folders = import_from_str(postman, "json").unwrap().folders;
         let req = &folders[0].requests[0];
         assert!(
             matches!(&req.auth, Auth::Basic { username, password } if username == "u" && password == "p")
@@ -1392,7 +1495,7 @@ mod tests {
             ]
         }"#;
 
-        let folders = import_from_str(postman, "json").unwrap();
+        let folders = import_from_str(postman, "json").unwrap().folders;
         let root = &folders[0];
         assert_eq!(root.name, "Edge Cases");
         assert_eq!(root.requests.len(), 1);
@@ -1484,7 +1587,7 @@ mod tests {
             }
         }"##;
 
-        let folders = import_from_str(openapi, "json").unwrap();
+        let folders = import_from_str(openapi, "json").unwrap().folders;
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0].name, "Users");
         assert_eq!(folders[0].requests.len(), 2);
@@ -1539,7 +1642,7 @@ paths:
               status: shipped
 "#;
 
-        let folders = import_from_str(openapi, "yaml").unwrap();
+        let folders = import_from_str(openapi, "yaml").unwrap().folders;
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0].name, "orders");
         assert_eq!(folders[0].requests.len(), 1);
@@ -1578,7 +1681,7 @@ paths:
               filter: active
 "#;
 
-        let folders = import_from_str(openapi, "yaml").unwrap();
+        let folders = import_from_str(openapi, "yaml").unwrap().folders;
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0].requests.len(), 1);
 
@@ -1641,7 +1744,7 @@ paths:
             }
         }"##;
 
-        let mut folders = import_from_str(v1, "json").unwrap();
+        let mut folders = import_from_str(v1, "json").unwrap().folders;
         let req = &mut folders[0].requests[0];
         req.name = "My saved list".to_string();
         req.headers.push(KvRow::new("X-Custom", "keep"));
@@ -1670,6 +1773,140 @@ paths:
         assert_eq!(
             serde_json::from_str::<Value>(&req.body).unwrap(),
             serde_json::json!({"filter": "active"})
+        );
+    }
+
+    const COLLECTION_WITH_VARIABLES_AND_FORMS: &str = r#"{
+        "info": {"name": "Shop API"},
+        "variable": [
+            {"key": "baseUrl", "value": "https://shop.example.com"},
+            {"key": "retries", "value": 3},
+            {"key": "legacyHost", "value": "old.example.com", "disabled": true}
+        ],
+        "item": [
+            {
+                "name": "Login",
+                "request": {
+                    "method": "POST",
+                    "url": "{{baseUrl}}/login",
+                    "body": {
+                        "mode": "urlencoded",
+                        "urlencoded": [
+                            {"key": "user", "value": "ada"},
+                            {"key": "debug", "value": "1", "disabled": true}
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "Upload",
+                "request": {
+                    "method": "POST",
+                    "url": "{{baseUrl}}/upload",
+                    "body": {
+                        "mode": "formdata",
+                        "formdata": [
+                            {"key": "title", "value": "Report", "type": "text"},
+                            {"key": "file", "type": "file", "src": "report.pdf"}
+                        ]
+                    }
+                }
+            }
+        ]
+    }"#;
+
+    #[test]
+    fn collection_variables_become_an_environment_named_after_the_collection() {
+        let imported = import_from_str(COLLECTION_WITH_VARIABLES_AND_FORMS, "json").unwrap();
+        assert_eq!(imported.folders.len(), 1);
+        assert_eq!(imported.environments.len(), 1);
+        let env = &imported.environments[0];
+        assert_eq!(env.name, "Shop API");
+        let vars: Vec<(&str, &str, bool)> = env
+            .variables
+            .iter()
+            .map(|v| (v.key.as_str(), v.value.as_str(), v.enabled))
+            .collect();
+        assert_eq!(
+            vars,
+            vec![
+                ("baseUrl", "https://shop.example.com", true),
+                ("retries", "3", true),
+                ("legacyHost", "old.example.com", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn collection_without_variables_creates_no_environment() {
+        let collection = r#"{"info": {"name": "Empty"}, "item": []}"#;
+        let imported = import_from_str(collection, "json").unwrap();
+        assert!(imported.environments.is_empty());
+    }
+
+    #[test]
+    fn form_bodies_import_into_the_form_body_modes() {
+        let imported = import_from_str(COLLECTION_WITH_VARIABLES_AND_FORMS, "json").unwrap();
+        let requests = &imported.folders[0].requests;
+        let fields = |r: &Request| -> Vec<(String, String, bool)> {
+            let rows = match &r.body_ext {
+                Some(BodyExt::FormUrlEncoded { fields })
+                | Some(BodyExt::MultipartForm { fields, .. }) => fields,
+                _ => panic!("{} has no form body", r.name),
+            };
+            rows.iter()
+                .map(|f| (f.key.clone(), f.value.clone(), f.enabled))
+                .collect()
+        };
+        assert!(matches!(
+            requests[0].body_ext,
+            Some(BodyExt::FormUrlEncoded { .. })
+        ));
+        assert_eq!(
+            fields(&requests[0]),
+            vec![
+                ("user".into(), "ada".into(), true),
+                ("debug".into(), "1".into(), false)
+            ]
+        );
+        assert!(matches!(
+            requests[1].body_ext,
+            Some(BodyExt::MultipartForm { .. })
+        ));
+        assert_eq!(
+            fields(&requests[1]),
+            vec![("title".into(), "Report".into(), true)]
+        );
+    }
+
+    #[test]
+    fn environment_export_imports_as_an_environment() {
+        let env_file = r#"{
+            "id": "5d1c0e2a-0000-0000-0000-000000000000",
+            "name": "Staging",
+            "values": [
+                {"key": "baseUrl", "value": "https://staging.example.com", "type": "default", "enabled": true},
+                {"key": "apiKey", "value": "sk-test", "type": "secret", "enabled": true},
+                {"key": "unused", "value": "x", "type": "default", "enabled": false}
+            ]
+        }"#;
+        let imported = import_from_str(env_file, "json").unwrap();
+        assert!(imported.folders.is_empty());
+        assert_eq!(imported.environments.len(), 1);
+        let env = &imported.environments[0];
+        assert_eq!(env.name, "Staging");
+        let vars: Vec<(&str, &str, bool, bool)> = env
+            .variables
+            .iter()
+            .map(|v| (v.key.as_str(), v.value.as_str(), v.enabled, v.secret))
+            .collect();
+        assert_eq!(
+            vars,
+            vec![
+                ("baseUrl", "https://staging.example.com", true, false),
+                ("apiKey", "sk-test", true, true),
+                ("unused", "x", false, false),
+            ]
         );
     }
 }

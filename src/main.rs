@@ -240,6 +240,9 @@ struct ApiClient {
     env_compare_target_id: Option<String>,
 
     toast: Option<(String, f32)>,
+    /// Request removed by the last sidebar Delete, as (folder path, index, request),
+    /// kept while its "Undo" toast is up.
+    deleted_request: Option<(Vec<String>, usize, Request)>,
     focus_search_next_frame: bool,
 
     app_icon: Option<egui::TextureHandle>,
@@ -375,6 +378,8 @@ struct ApiClient {
     confirm_close_draft_id: Option<String>,
     /// Folder or collection awaiting "Delete?" confirmation.
     confirm_delete_folder_id: Option<String>,
+    /// Environment awaiting "Delete?" confirmation in the Environments editor.
+    confirm_delete_env_id: Option<String>,
     /// First-launch offer to load the sample workspace.
     show_sample_offer: bool,
     /// Sample reset or removal awaiting confirmation.
@@ -600,6 +605,7 @@ impl Default for ApiClient {
             env_compare_source_id: None,
             env_compare_target_id: None,
             toast: None,
+            deleted_request: None,
             focus_search_next_frame: false,
             app_icon: None,
             macos_icon_set: false,
@@ -641,6 +647,7 @@ impl Default for ApiClient {
             save_draft_name_focus_pending: false,
             confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
+            confirm_delete_env_id: None,
             show_sample_offer,
             confirm_sample_action: None,
             request_split_px: 320.0,
@@ -714,6 +721,30 @@ impl Default for ApiClient {
 /// Only a missing `data.json` offers the sample, so the first save ends the offer for good.
 fn offers_sample(outcome: &LoadOutcome) -> bool {
     matches!(outcome, LoadOutcome::Fresh)
+}
+
+/// Atomic write of `data.json`: `<path>.tmp`, fsync, rename. A crash
+/// mid-write leaves the previous file intact. Owner-only on Unix, since
+/// the file holds tokens and cookies.
+fn write_state_file(path: &Path, json: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.tmp");
+    let result = (|| {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        let mut f = opts.open(&tmp)?;
+        f.write_all(json.as_bytes())?;
+        // Without fsync a crash after the rename can still leave a zero-length file.
+        let _ = f.sync_all();
+        drop(f);
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
 }
 
 /// The overview hides the active tab without closing it, so its id still counts.
@@ -1025,7 +1056,6 @@ impl ApiClient {
     /// Rename is atomic on POSIX; on Windows it's close enough for our
     /// needs since `rename` there uses `MoveFileEx` with replace-existing.
     fn save_state(&mut self) {
-        use std::io::Write;
         // Startup found data.json unreadable and couldn't sideline it —
         // writing now would overwrite the user's real data with this
         // fresh empty workspace. The startup toast already explained.
@@ -1053,33 +1083,12 @@ impl ApiClient {
         let Ok(json) = serialized else {
             return;
         };
-        let tmp = self.storage_path.with_extension("json.tmp");
-        let mut f = match fs::File::create(&tmp) {
-            Ok(f) => f,
-            Err(e) => {
-                self.show_toast(format!("Save failed: {}", e));
-                return;
-            }
-        };
-        if let Err(e) = f.write_all(json.as_bytes()) {
-            let _ = fs::remove_file(&tmp);
-            self.show_toast(format!("Save failed: {}", e));
-            return;
-        }
-        // fsync so the rename target's data is durable on disk before
-        // we swap it into place. Without this, a crash after the rename
-        // can still leave a zero-length file.
-        let _ = f.sync_all();
-        drop(f);
-        // A failed swap means data.json still holds the previous save —
-        // the user must know their latest changes never hit disk.
-        if let Err(e) = fs::rename(&tmp, &self.storage_path) {
+        if let Err(e) = write_state_file(&self.storage_path, &json) {
             eprintln!(
-                "rusty-requester: failed to swap {} into place: {}",
-                tmp.display(),
+                "rusty-requester: failed to save {}: {}",
+                self.storage_path.display(),
                 e
             );
-            let _ = fs::remove_file(&tmp);
             self.show_toast(format!("Save failed: {}", e));
             return;
         }
@@ -1247,6 +1256,9 @@ impl ApiClient {
         self.commit_editing();
         let env = self.active_environment().cloned();
         if let Some(request) = self.get_current_request() {
+            if let Some(warning) = widgets::unresolved_vars_warning(&request, env.as_ref()) {
+                self.show_toast(warning);
+            }
             // Snapshot the previous response body for the Diff view,
             // but only if it looks like a real response (not the
             // "Loading..." placeholder or an empty slate).
@@ -1732,6 +1744,7 @@ impl ApiClient {
 
     fn show_toast(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), 2.5));
+        self.deleted_request = None;
     }
 
     /// Kick off the one-click in-app updater. Writes a tiny bash
@@ -2465,6 +2478,7 @@ impl ApiClient {
             || self.save_draft_open
             || self.confirm_close_draft_id.is_some()
             || self.confirm_delete_folder_id.is_some()
+            || self.confirm_delete_env_id.is_some()
             || self.show_sample_offer
             || self.confirm_sample_action.is_some()
     }
@@ -2563,20 +2577,27 @@ impl ApiClient {
 
     fn do_import_file(&mut self) {
         let path = rfd::FileDialog::new()
-            .add_filter("Collections", &["json", "yaml", "yml"])
+            .add_filter("Collections and environments", &["json", "yaml", "yml"])
             .add_filter("All files", &["*"])
             .pick_file();
         let Some(path) = path else { return };
         match io::import_from_file(&path) {
-            Ok(folders) => {
+            Ok(imported) => {
                 if let Err(e) = backup::create_backup(&self.storage_path) {
                     self.show_toast(format!("Import aborted: backup failed: {}", e));
                     return;
                 }
-                let n = folders.len();
-                self.state.folders.extend(folders);
+                let mut parts = Vec::new();
+                if !imported.folders.is_empty() || imported.environments.is_empty() {
+                    parts.push(format!("{} folder(s)", imported.folders.len()));
+                }
+                for env in &imported.environments {
+                    parts.push(format!("environment \"{}\"", env.name));
+                }
+                self.state.folders.extend(imported.folders);
+                self.state.environments.extend(imported.environments);
                 self.save_state();
-                self.show_toast(format!("Imported {} folder(s)", n));
+                self.show_toast(format!("Imported {}", parts.join(" and ")));
             }
             Err(e) => {
                 self.show_toast(format!("Import failed: {}", e));
@@ -4158,6 +4179,21 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn saved_state_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = temp_data_path();
+        fs::write(&path, "{}").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+
+        write_state_file(&path, r#"{"folders":[]}"#).unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"folders":[]}"#);
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "mode was {:o}", mode);
+    }
+
     fn sample_request(id: &str) -> Request {
         Request {
             id: id.to_string(),
@@ -4366,7 +4402,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(checked, 16);
+        assert_eq!(checked, 17);
     }
 
     #[test]

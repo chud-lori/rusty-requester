@@ -1,5 +1,7 @@
 use crate::model::{Auth, BodyExt, Folder, KvRow, Request};
-use crate::privacy::{is_sensitive_key, mask_secret_value, redact_url_query_and_fragment};
+use crate::privacy::{
+    is_sensitive_key, mask_secret_value, redact_url_query_and_fragment, url_userinfo,
+};
 use serde_json::Value;
 
 pub const REDACTED: &str = "[REDACTED]";
@@ -88,7 +90,7 @@ fn scan_request(request: &Request, path: &str, findings: &mut Vec<SecretFinding>
             BodyExt::FormUrlEncoded { fields } => {
                 scan_rows(fields, &format!("{} form body", path), findings);
             }
-            BodyExt::MultipartForm { fields } => {
+            BodyExt::MultipartForm { fields, .. } => {
                 scan_rows(fields, &format!("{} multipart body", path), findings);
             }
             BodyExt::GraphQL { variables } => {
@@ -136,6 +138,13 @@ fn scan_request(request: &Request, path: &str, findings: &mut Vec<SecretFinding>
 
 fn scan_url(url: &str, path: &str, findings: &mut Vec<SecretFinding>) {
     scan_text_patterns(url, path, findings);
+    if let Some(userinfo) = url_userinfo(url).filter(|u| has_exported_secret_value(u)) {
+        findings.push(SecretFinding {
+            path: path.to_string(),
+            kind: SecretKind::SensitiveKeyName,
+            evidence: mask_secret_value(userinfo),
+        });
+    }
 
     for part in url.split(&['?', '#'][..]).skip(1) {
         for pair in part.split('&') {
@@ -454,8 +463,9 @@ fn redact_body_ext(body_ext: &BodyExt) -> BodyExt {
         BodyExt::FormUrlEncoded { fields } => BodyExt::FormUrlEncoded {
             fields: redact_rows(fields),
         },
-        BodyExt::MultipartForm { fields } => BodyExt::MultipartForm {
+        BodyExt::MultipartForm { fields, files } => BodyExt::MultipartForm {
             fields: redact_rows(fields),
+            files: files.clone(),
         },
         BodyExt::GraphQL { variables } => BodyExt::GraphQL {
             variables: redact_body(variables),
@@ -665,6 +675,19 @@ mod tests {
         assert!(request.body.contains(REDACTED));
         assert!(!request.body.contains("secret"));
         assert!(!request.body.contains("abc123"));
+    }
+
+    #[test]
+    fn flags_and_redacts_url_credentials() {
+        let mut request = request_with_secret("Content-Type", "application/json");
+        request.url = "https://admin:hunter2@api.example.com/users".into();
+        let folders = folder_with_request(request);
+
+        assert!(scan_folders(&folders)
+            .iter()
+            .any(|f| f.path.ends_with("url")));
+        let redacted = redact_folders(&folders);
+        assert!(!redacted[0].requests[0].url.contains("hunter2"));
     }
 
     #[test]

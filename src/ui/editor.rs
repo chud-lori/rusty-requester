@@ -915,7 +915,10 @@ impl ApiClient {
             self.editing_body_ext = match new_mode {
                 BodyMode::Raw => None,
                 BodyMode::FormUrlEncoded => Some(BodyExt::FormUrlEncoded { fields: vec![] }),
-                BodyMode::MultipartForm => Some(BodyExt::MultipartForm { fields: vec![] }),
+                BodyMode::MultipartForm => Some(BodyExt::MultipartForm {
+                    fields: vec![],
+                    files: vec![],
+                }),
                 BodyMode::GraphQL => Some(BodyExt::GraphQL {
                     variables: String::new(),
                 }),
@@ -1019,7 +1022,7 @@ impl ApiClient {
     fn render_body_form(&mut self, ui: &mut egui::Ui, multipart: bool) {
         ui.label(
             egui::RichText::new(if multipart {
-                "multipart/form-data fields (text only)"
+                "multipart/form-data fields"
             } else {
                 "x-www-form-urlencoded fields"
             })
@@ -1027,17 +1030,33 @@ impl ApiClient {
             .color(muted()),
         );
         ui.add_space(4.0);
-        // Take ownership of the inner Vec<KvRow>, render the table, write back.
-        let mut fields = match &self.editing_body_ext {
-            Some(BodyExt::FormUrlEncoded { fields }) | Some(BodyExt::MultipartForm { fields }) => {
-                fields.clone()
-            }
-            _ => vec![],
+        // Take ownership of the inner Vecs, render the tables, write back.
+        let (mut fields, mut files) = match &self.editing_body_ext {
+            Some(BodyExt::FormUrlEncoded { fields }) => (fields.clone(), vec![]),
+            Some(BodyExt::MultipartForm { fields, files }) => (fields.clone(), files.clone()),
+            _ => (vec![], vec![]),
         };
-        let changed = render_kv_table(ui, "Fields", &mut fields, false, false);
+        let mut changed = render_kv_table(ui, "Fields", &mut fields, false, false);
+        if multipart {
+            ui.add_space(8.0);
+            changed |= render_kv_table(
+                ui,
+                "Files (field name, file path)",
+                &mut files,
+                false,
+                false,
+            );
+            if ui.button("Choose file…").clicked() {
+                if let Some(path) = rfd::FileDialog::new().pick_file() {
+                    files.retain(|f| !f.is_blank());
+                    files.push(KvRow::new("file", path.to_string_lossy()));
+                    changed = true;
+                }
+            }
+        }
         if changed {
             let new_ext = if multipart {
-                BodyExt::MultipartForm { fields }
+                BodyExt::MultipartForm { fields, files }
             } else {
                 BodyExt::FormUrlEncoded { fields }
             };
