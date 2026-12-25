@@ -90,7 +90,7 @@ src/
                        #   structured SSE Events log, line diff renderer
     modals.rs          # env mgr, save-draft folder picker, "Save changes?" confirm,
                        #   cURL paste, Collection Runner modal + reports, snippet
-                       #   panel, settings, About modal, command palette (⌘P),
+                       #   panel, settings, About modal, request finder (⌘P),
                        #   actions palette (⇧⌘P), update-instructions modal, toast
 
 assets/
@@ -289,7 +289,7 @@ with a documented migration path:
 - **Import / export formats** — JSON / YAML round-trip, Postman
   Collection v2.1 import.
 - **Public macOS menu shortcuts** — `⌘⏎` Send, `⌘N` New request,
-  `⌘W` Close tab, `⌘D` Duplicate tab, `⌘P` Command palette,
+  `⌘W` Close tab, `⌘D` Duplicate tab, `⌘P` Request finder,
   `⌘K` Sidebar search, `⌘S` Save draft, `⇧⌘C` toggle snippet panel.
 
 Anything *not* in this list (UI layout, internal module structure, exact

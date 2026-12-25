@@ -13,6 +13,10 @@
 </p>
 
 <p align="center">
+  <a href="https://chud-lori.github.io/rusty-requester/">Watch the overview video</a> on the documentation site.
+</p>
+
+<p align="center">
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/made%20with-Rust-orange?logo=rust&logoColor=white" alt="Made with Rust"></a>
   <a href="https://github.com/chud-lori/rusty-requester/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/chud-lori/rusty-requester/ci.yml?branch=main&label=CI" alt="CI"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/chud-lori/rusty-requester?color=yellowgreen" alt="License"></a>
@@ -84,12 +88,6 @@ this one does, all of it checkable in this repository:
 
 Bruno is the closest match in spirit: offline, file-based, open source.
 It is a good product. The difference is the runtime.
-
-> Earlier versions of this readme carried a side-by-side table of
-> download sizes, idle RAM, cold-start times and npm dependency counts
-> for Postman, Insomnia and Bruno. None of those figures had a recorded
-> source, so they have been removed. If they get measured properly, the
-> table can come back with the method attached.
 
 ### Why Rust for an API client?
 
@@ -300,10 +298,10 @@ Homebrew: `brew upgrade rust`).
 
 ## 🚀 Quickstart
 
-1. Click **➕ New Collection** in the sidebar.
-2. Inside the collection, click **➕ Request**.
-3. Pick a method, enter a URL (or paste a `curl` command instead, which auto-fills method, headers, body and auth).
-4. Click **Send** (or press **⌘/Ctrl + Enter**).
+1. On first launch, click **Load sample** in the welcome dialog.
+2. Open any request in the *Sample workspace* collection and click **Send** (or press **⌘/Ctrl + Enter**).
+
+To start from scratch instead, choose **Start empty**, click **➕ New Collection** in the sidebar, then **➕ Request** inside it. Pick a method and enter a URL, or paste a `curl` command, which fills in the method, headers, body and auth.
 
 All edits auto-save to a single local JSON file. Nothing leaves your machine:
 
@@ -343,7 +341,7 @@ sample are not changed.
 
 ### Useful shortcuts
 
-**⌘⏎** Send · **⌘L** Focus URL bar · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌃Tab** / **⌃⇧Tab** Next / previous tab · **⌘F** Find in response · **⌘K** Focus search · **⌘P** Command palette · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
+**⌘⏎** Send · **⌘L** Focus URL bar · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌃Tab** / **⌃⇧Tab** Next / previous tab · **⌘F** Find in response · **⌘K** Focus search · **⌘P** Request finder · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
 
 (Use **Ctrl** instead of **⌘** on Linux and Windows. One binding
 covers both. Keyboard-only workflows and known limits are in
