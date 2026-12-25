@@ -1,4 +1,4 @@
-use crate::model::{Environment, Folder, HttpMethod, KvRow, Request, Theme};
+use crate::model::{Auth, Environment, Folder, HttpMethod, KvRow, Request, Theme};
 use crate::privacy::{is_sensitive_key, mask_secret_value};
 use crate::theme::*;
 use eframe::egui;
@@ -17,6 +17,55 @@ pub fn substitute_vars(text: &str, env: Option<&Environment>) -> String {
         }
     }
     out
+}
+
+/// Warning for `{{name}}` tokens that would go out as literal text because `env`
+/// has no value for them, or `None` when every token resolves.
+pub fn unresolved_vars_warning(request: &Request, env: Option<&Environment>) -> Option<String> {
+    let mut fields: Vec<&str> = vec![&request.url, &request.body];
+    for r in request
+        .query_params
+        .iter()
+        .chain(&request.headers)
+        .chain(&request.cookies)
+        .filter(|r| r.enabled)
+    {
+        fields.push(&r.key);
+        fields.push(&r.value);
+    }
+    match &request.auth {
+        Auth::Bearer { token } => fields.push(token),
+        Auth::Basic { username, password } => {
+            fields.push(username);
+            fields.push(password);
+        }
+        Auth::None | Auth::OAuth2(_) => {}
+    }
+    let mut names: Vec<String> = vec![];
+    for field in fields {
+        let sent = substitute_vars(field, env);
+        let mut rest = sent.as_str();
+        while let Some(start) = rest.find("{{") {
+            rest = &rest[start + 2..];
+            let Some(end) = rest.find("}}") else { break };
+            let name = &rest[..end];
+            if !name.is_empty() && !name.contains(char::is_whitespace) && !name.contains('{') {
+                let token = format!("{{{{{name}}}}}");
+                if !names.contains(&token) {
+                    names.push(token);
+                }
+            }
+            rest = &rest[end + 2..];
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let list = names.join(", ");
+    Some(match env {
+        Some(env) => format!("No value for {} in {}", list, env.name),
+        None => format!("No environment selected: {} sent as text", list),
+    })
 }
 
 /// Apply `{{var}}` substitution to every key/value in a list (returns a new vec).
@@ -2891,5 +2940,62 @@ mod tests {
                 left(leaf)
             );
         }
+    }
+
+    fn request(url: &str, token: &str) -> crate::model::Request {
+        crate::model::Request {
+            id: "r".to_string(),
+            name: "r".to_string(),
+            description: String::new(),
+            method: HttpMethod::GET,
+            url: url.to_string(),
+            query_params: vec![],
+            path_params: vec![],
+            headers: vec![],
+            cookies: vec![],
+            body: String::new(),
+            body_ext: None,
+            auth: crate::model::Auth::Bearer {
+                token: token.to_string(),
+            },
+            extractors: vec![],
+            assertions: vec![],
+            source: None,
+        }
+    }
+
+    fn staging(vars: &[(&str, &str)]) -> crate::model::Environment {
+        crate::model::Environment {
+            id: "e".to_string(),
+            name: "Staging".to_string(),
+            variables: vars
+                .iter()
+                .map(|(k, v)| crate::model::KvRow {
+                    enabled: true,
+                    key: k.to_string(),
+                    value: v.to_string(),
+                    description: String::new(),
+                    secret: false,
+                    secret_ref: String::new(),
+                })
+                .collect(),
+            cookies: vec![],
+        }
+    }
+
+    #[test]
+    fn unresolved_variables_are_named_before_send() {
+        let req = request("{{base_url}}/users", "{{token}}");
+        let env = staging(&[("base_url", "https://api.test")]);
+        assert_eq!(
+            super::unresolved_vars_warning(&req, Some(&env)).as_deref(),
+            Some("No value for {{token}} in Staging")
+        );
+        assert_eq!(
+            super::unresolved_vars_warning(&req, None).as_deref(),
+            Some("No environment selected: {{base_url}}, {{token}} sent as text")
+        );
+        let full = staging(&[("base_url", "https://api.test"), ("token", "t")]);
+        assert_eq!(super::unresolved_vars_warning(&req, Some(&full)), None);
     }
 }

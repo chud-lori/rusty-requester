@@ -1213,6 +1213,9 @@ impl ApiClient {
         self.commit_editing();
         let env = self.active_environment().cloned();
         if let Some(request) = self.get_current_request() {
+            if let Some(warning) = widgets::unresolved_vars_warning(&request, env.as_ref()) {
+                self.show_toast(warning);
+            }
             // Snapshot the previous response body for the Diff view,
             // but only if it looks like a real response (not the
             // "Loading..." placeholder or an empty slate).
