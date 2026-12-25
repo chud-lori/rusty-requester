@@ -2510,20 +2510,27 @@ impl ApiClient {
 
     fn do_import_file(&mut self) {
         let path = rfd::FileDialog::new()
-            .add_filter("Collections", &["json", "yaml", "yml"])
+            .add_filter("Collections and environments", &["json", "yaml", "yml"])
             .add_filter("All files", &["*"])
             .pick_file();
         let Some(path) = path else { return };
         match io::import_from_file(&path) {
-            Ok(folders) => {
+            Ok(imported) => {
                 if let Err(e) = backup::create_backup(&self.storage_path) {
                     self.show_toast(format!("Import aborted: backup failed: {}", e));
                     return;
                 }
-                let n = folders.len();
-                self.state.folders.extend(folders);
+                let mut parts = Vec::new();
+                if !imported.folders.is_empty() || imported.environments.is_empty() {
+                    parts.push(format!("{} folder(s)", imported.folders.len()));
+                }
+                for env in &imported.environments {
+                    parts.push(format!("environment \"{}\"", env.name));
+                }
+                self.state.folders.extend(imported.folders);
+                self.state.environments.extend(imported.environments);
                 self.save_state();
-                self.show_toast(format!("Imported {} folder(s)", n));
+                self.show_toast(format!("Imported {}", parts.join(" and ")));
             }
             Err(e) => {
                 self.show_toast(format!("Import failed: {}", e));

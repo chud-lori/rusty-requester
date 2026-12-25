@@ -39,6 +39,13 @@ upgrades read old files cleanly.
   and what egui still can't do. (#35)
 
 ### Fixed
+- **Collection import keeps variables and form bodies.** A collection's
+  variables now arrive as an environment named after the collection, and the
+  import toast names it. An exported environment file imports as an
+  environment from the same **Import collection file** picker instead of
+  failing to parse. `urlencoded` and `formdata` bodies land in the
+  x-www-form-urlencoded and form-data body modes; file parts are skipped.
+  (#129)
 - Icon buttons, request tabs and section tabs show a focus ring when reached
   with Tab, and icon-only buttons have tooltips and screen-reader names.
 - Opening a dialog no longer leaves the field behind it taking keystrokes,
