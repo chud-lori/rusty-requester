@@ -55,6 +55,8 @@ upgrades read old files cleanly.
   and closing it puts focus back where it was.
 - Snippet comments and `true` / `false` / `null` in the dark JSON view, plus
   the Beautify link and JSON tree keys on Postman, now meet 4.5:1 contrast.
+- Clicking a History entry opens its method and URL in a new tab, and
+  each entry shows how long ago it was sent. (#132)
 
 ## [0.30.3] — 2026-12-08
 

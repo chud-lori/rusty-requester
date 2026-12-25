@@ -1106,7 +1106,7 @@ impl ApiClient {
                     }
                     if menu_item(ui, egui_phosphor::regular::PLUS, "Open as new request").clicked()
                     {
-                        self.new_draft_request_with_url(link.url.clone());
+                        self.new_draft_request_with(HttpMethod::GET, link.url.clone());
                         close = true;
                     }
                     if menu_item(ui, egui_phosphor::regular::COPY, "Copy link").clicked() {
