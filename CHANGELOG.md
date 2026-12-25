@@ -14,6 +14,10 @@ upgrades read old files cleanly.
 ## Unreleased
 
 ### Added
+- **Move a request to another folder or collection.** Right-click a saved
+  request and choose **Move to…** to pick the target in the folder tree,
+  with search and **New folder**. The request keeps its id, and open tabs
+  follow it to the new folder. (#131)
 - **Sample workspace on first launch.** A fresh install offers a sample
   collection, two environments and a runner preset that show variables,
   tests, extractors, code snippets and the Collection Runner with data rows.

@@ -352,6 +352,8 @@ struct ApiClient {
     save_draft_open: bool,
     /// Request id of the draft being saved; an index would shift if tabs close.
     save_draft_tab_id: Option<String>,
+    /// Saved request the same modal is moving; None means it saves a draft.
+    move_request_id: Option<String>,
     /// Path of folder IDs from root → destination folder. Empty = nothing
     /// selected yet. Supports nested subfolders, not just top-level collections.
     save_draft_target_path: Vec<String>,
@@ -631,6 +633,7 @@ impl Default for ApiClient {
             oauth_start_requested: false,
             save_draft_open: false,
             save_draft_tab_id: None,
+            move_request_id: None,
             save_draft_target_path: Vec::new(),
             save_draft_name: String::new(),
             save_draft_search: String::new(),
@@ -805,6 +808,46 @@ fn rename_request_in(folders: &mut [Folder], drafts: &mut [Request], id: &str, n
         }
         None => false,
     }
+}
+
+/// Move a saved request into the folder at `to`, keeping its id, and repoint its open tabs.
+/// False, with nothing changed, if the request or the target folder is missing.
+fn move_request_in(state: &mut AppState, id: &str, to: &[String]) -> bool {
+    fn folder_at<'a>(folders: &'a mut [Folder], path: &[String]) -> Option<&'a mut Folder> {
+        let (first, rest) = path.split_first()?;
+        let mut cur = folders.iter_mut().find(|f| &f.id == first)?;
+        for id in rest {
+            cur = cur.subfolders.iter_mut().find(|f| &f.id == id)?;
+        }
+        Some(cur)
+    }
+    fn take(folders: &mut [Folder], id: &str) -> Option<Request> {
+        for f in folders {
+            if let Some(pos) = f.requests.iter().position(|r| r.id == id) {
+                return Some(f.requests.remove(pos));
+            }
+            if let Some(r) = take(&mut f.subfolders, id) {
+                return Some(r);
+            }
+        }
+        None
+    }
+    match folder_at(&mut state.folders, to) {
+        None => return false,
+        Some(target) if target.requests.iter().any(|r| r.id == id) => return true,
+        Some(_) => {}
+    }
+    let Some(req) = take(&mut state.folders, id) else {
+        return false;
+    };
+    folder_at(&mut state.folders, to)
+        .expect("target folder checked above")
+        .requests
+        .push(req);
+    for tab in state.open_tabs.iter_mut().filter(|t| t.request_id == id) {
+        tab.folder_path = to.to_vec();
+    }
+    true
 }
 
 fn restored_active_tab(open_tabs: &[OpenTab], active_tab_id: Option<&str>) -> Option<OpenTab> {
@@ -2505,6 +2548,16 @@ impl ApiClient {
                 self.editing_name = new_name;
             }
             self.save_state();
+        }
+    }
+
+    pub(crate) fn move_request(&mut self, id: &str, to: Vec<String>) {
+        if move_request_in(&mut self.state, id, &to) {
+            if self.selected_request_id.as_deref() == Some(id) {
+                self.selected_folder_path = to;
+            }
+            self.save_state();
+            self.show_toast("Request moved");
         }
     }
 
@@ -4322,6 +4375,73 @@ mod tests {
         assert!(widgets::normalize_link("http://127.0.0.1:8080/auth").is_some());
         assert!(widgets::normalize_link("file:///System/Applications/Calculator.app").is_none());
         assert!(widgets::normalize_link("smb://host/share").is_none());
+    }
+
+    fn folder_with(id: &str, requests: Vec<Request>, subfolders: Vec<Folder>) -> Folder {
+        Folder {
+            id: id.to_string(),
+            name: id.to_string(),
+            requests,
+            subfolders,
+            description: String::new(),
+            sync: SyncConfig::default(),
+        }
+    }
+
+    fn move_fixture() -> AppState {
+        AppState {
+            folders: vec![
+                folder_with(
+                    "a",
+                    vec![sample_request("r1"), sample_request("r2")],
+                    vec![folder_with("a-sub", vec![], vec![])],
+                ),
+                folder_with("b", vec![], vec![]),
+            ],
+            open_tabs: vec![OpenTab {
+                folder_path: vec!["a".to_string()],
+                request_id: "r1".to_string(),
+                pinned: false,
+            }],
+            ..AppState::default()
+        }
+    }
+
+    fn request_ids(folder: &Folder) -> Vec<&str> {
+        folder.requests.iter().map(|r| r.id.as_str()).collect()
+    }
+
+    #[test]
+    fn move_request_in_moves_to_another_collection_and_repoints_tabs() {
+        let mut state = move_fixture();
+        assert!(move_request_in(&mut state, "r1", &["b".to_string()]));
+        assert_eq!(request_ids(&state.folders[0]), vec!["r2"]);
+        assert_eq!(request_ids(&state.folders[1]), vec!["r1"]);
+        assert_eq!(state.open_tabs[0].folder_path, vec!["b".to_string()]);
+    }
+
+    #[test]
+    fn move_request_in_reaches_nested_folders() {
+        let mut state = move_fixture();
+        let to = vec!["a".to_string(), "a-sub".to_string()];
+        assert!(move_request_in(&mut state, "r2", &to));
+        assert_eq!(request_ids(&state.folders[0]), vec!["r1"]);
+        assert_eq!(request_ids(&state.folders[0].subfolders[0]), vec!["r2"]);
+    }
+
+    #[test]
+    fn move_request_in_keeps_the_request_when_the_target_is_missing() {
+        let mut state = move_fixture();
+        assert!(!move_request_in(&mut state, "r1", &["gone".to_string()]));
+        assert_eq!(request_ids(&state.folders[0]), vec!["r1", "r2"]);
+        assert_eq!(state.open_tabs[0].folder_path, vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn move_request_in_to_its_own_folder_keeps_the_order() {
+        let mut state = move_fixture();
+        assert!(move_request_in(&mut state, "r1", &["a".to_string()]));
+        assert_eq!(request_ids(&state.folders[0]), vec!["r1", "r2"]);
     }
 
     #[test]
