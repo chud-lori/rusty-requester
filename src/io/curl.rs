@@ -1,4 +1,4 @@
-use crate::model::{Auth, HttpMethod, KvRow, Request};
+use crate::model::{Auth, BodyExt, HttpMethod, KvRow, Request};
 use crate::net::ensure_url_scheme;
 use crate::privacy;
 use uuid::Uuid;
@@ -110,16 +110,102 @@ fn to_curl_inner(req: &Request, redact: bool) -> String {
         parts.push(format!("-b '{}'", esc(&cookie_str)));
     }
 
-    if !req.body.is_empty() {
-        let body = if redact {
-            privacy::redact_body_text(&req.body)
-        } else {
-            req.body.clone()
-        };
-        parts.push(format!("--data-raw '{}'", esc(&body)));
+    match snippet_body(req, redact) {
+        SnippetBody::None => {}
+        SnippetBody::Text { content_type, text } => {
+            if let Some(ct) = content_type {
+                parts.push(format!("-H 'Content-Type: {}'", ct));
+            }
+            parts.push(format!("--data-raw '{}'", esc(&text)));
+        }
+        SnippetBody::Multipart(fields) => {
+            for (k, v) in fields {
+                parts.push(format!("--form-string '{}={}'", esc(&k), esc(&v)));
+            }
+        }
     }
 
     parts.join(" \\\n  ")
+}
+
+/// The body a request sends, in the shape the send path builds it (`net.rs`).
+pub enum SnippetBody {
+    None,
+    /// `content_type` is set when the body mode implies one and no header sets it.
+    Text {
+        content_type: Option<&'static str>,
+        text: String,
+    },
+    Multipart(Vec<(String, String)>),
+}
+
+pub fn snippet_body(req: &Request, redact: bool) -> SnippetBody {
+    let fields = |rows: &[KvRow]| -> Vec<(String, String)> {
+        rows.iter()
+            .filter(|f| f.enabled && !f.key.is_empty())
+            .map(|f| (f.key.clone(), f.value.clone()))
+            .collect()
+    };
+    let redact_text = |text: String| {
+        if redact {
+            privacy::redact_body_text(&text)
+        } else {
+            text
+        }
+    };
+    let typed = |ct: &'static str, text: String| {
+        let has_ct = req
+            .headers
+            .iter()
+            .any(|h| h.enabled && h.key.trim().eq_ignore_ascii_case("content-type"));
+        SnippetBody::Text {
+            content_type: (!has_ct).then_some(ct),
+            text: redact_text(text),
+        }
+    };
+    match &req.body_ext {
+        None if req.body.is_empty() => SnippetBody::None,
+        None => SnippetBody::Text {
+            content_type: None,
+            text: redact_text(req.body.clone()),
+        },
+        Some(BodyExt::FormUrlEncoded { fields: rows }) => {
+            let pairs = fields(rows);
+            if pairs.is_empty() {
+                return SnippetBody::None;
+            }
+            let text = pairs
+                .iter()
+                .map(|(k, v)| format!("{}={}", url_encode(k), url_encode(v)))
+                .collect::<Vec<_>>()
+                .join("&");
+            typed("application/x-www-form-urlencoded", text)
+        }
+        Some(BodyExt::MultipartForm { fields: rows }) => {
+            let pairs: Vec<(String, String)> = fields(rows)
+                .into_iter()
+                .map(|(k, v)| {
+                    let v = if redact {
+                        privacy::redact_sensitive_value(&k, &v)
+                    } else {
+                        v
+                    };
+                    (k, v)
+                })
+                .collect();
+            if pairs.is_empty() {
+                SnippetBody::None
+            } else {
+                SnippetBody::Multipart(pairs)
+            }
+        }
+        Some(BodyExt::GraphQL { variables }) => {
+            let variables: serde_json::Value =
+                serde_json::from_str(variables).unwrap_or(serde_json::json!({}));
+            let body = serde_json::json!({ "query": req.body, "variables": variables });
+            typed("application/json", body.to_string())
+        }
+    }
 }
 
 pub fn build_full_url(base: &str, params: &[KvRow]) -> String {

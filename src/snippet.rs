@@ -1,4 +1,4 @@
-use crate::io::curl;
+use crate::io::curl::{self, SnippetBody};
 use crate::model::{Auth, Request};
 use eframe::egui;
 use egui::text::{LayoutJob, TextFormat};
@@ -581,6 +581,23 @@ fn render_snippet_inner(req: &Request, lang: SnippetLang, redact: bool) -> Strin
     }
 }
 
+/// Request headers plus the Content-Type the body mode implies.
+fn headers_with_body_type(
+    req: &Request,
+    body: &SnippetBody,
+    redact: bool,
+) -> Vec<(String, String)> {
+    let mut headers = collect_send_headers(req, redact);
+    if let SnippetBody::Text {
+        content_type: Some(ct),
+        ..
+    } = body
+    {
+        headers.push(("Content-Type".into(), ct.to_string()));
+    }
+    headers
+}
+
 fn collect_send_headers(req: &Request, redact: bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = req
         .headers
@@ -629,7 +646,8 @@ fn python(req: &Request, redact: bool) -> String {
         url
     };
     s.push_str(&format!("url = {:?}\n", url));
-    let headers = collect_send_headers(req, redact);
+    let body = curl::snippet_body(req, redact);
+    let headers = headers_with_body_type(req, &body, redact);
     if !headers.is_empty() {
         s.push_str("headers = {\n");
         for (k, v) in &headers {
@@ -676,22 +694,31 @@ fn python(req: &Request, redact: bool) -> String {
         ", cookies=cookies"
     };
     let method = format!("{}", req.method).to_lowercase();
-    if !req.body.is_empty() {
-        let body = if redact {
-            crate::privacy::redact_body_text(&req.body)
-        } else {
-            req.body.clone()
-        };
-        s.push_str(&format!("payload = {:?}\n\n", body));
-        s.push_str(&format!(
-            "response = requests.{}(url, headers=headers{}{}, data=payload)\n",
-            method, cookies_arg, auth_arg
-        ));
-    } else {
-        s.push_str(&format!(
-            "\nresponse = requests.{}(url, headers=headers{}{})\n",
-            method, cookies_arg, auth_arg
-        ));
+    match body {
+        SnippetBody::Text { text, .. } => {
+            s.push_str(&format!("payload = {:?}\n\n", text));
+            s.push_str(&format!(
+                "response = requests.{}(url, headers=headers{}{}, data=payload)\n",
+                method, cookies_arg, auth_arg
+            ));
+        }
+        SnippetBody::Multipart(fields) => {
+            s.push_str("files = [\n");
+            for (k, v) in &fields {
+                s.push_str(&format!("    ({:?}, (None, {:?})),\n", k, v));
+            }
+            s.push_str("]\n\n");
+            s.push_str(&format!(
+                "response = requests.{}(url, headers=headers{}{}, files=files)\n",
+                method, cookies_arg, auth_arg
+            ));
+        }
+        SnippetBody::None => {
+            s.push_str(&format!(
+                "\nresponse = requests.{}(url, headers=headers{}{})\n",
+                method, cookies_arg, auth_arg
+            ));
+        }
     }
     s.push_str("print(response.status_code)\nprint(response.text)\n");
     s
@@ -706,9 +733,33 @@ fn javascript(req: &Request, redact: bool) -> String {
         url
     };
     s.push_str(&format!("const url = {:?};\n\n", url));
+    let body = curl::snippet_body(req, redact);
+    if let SnippetBody::Multipart(fields) = &body {
+        s.push_str("const form = new FormData();\n");
+        for (k, v) in fields {
+            s.push_str(&format!("form.append({:?}, {:?});\n", k, v));
+        }
+        s.push('\n');
+    }
     s.push_str("const options = {\n");
     s.push_str(&format!("  method: {:?},\n", req.method.to_string()));
-    let headers = collect_send_headers(req, redact);
+    let mut headers = headers_with_body_type(req, &body, redact);
+    // fetch has no auth option, so Basic auth goes in as a header.
+    if let Auth::Basic { username, password } = &req.auth {
+        if !username.is_empty() {
+            let value = if redact {
+                format!("Basic {}", crate::privacy::REDACTED_VALUE)
+            } else {
+                use base64::Engine;
+                let raw = format!("{}:{}", username, password);
+                format!(
+                    "Basic {}",
+                    base64::engine::general_purpose::STANDARD.encode(raw)
+                )
+            };
+            headers.push(("Authorization".into(), value));
+        }
+    }
     let cookies: Vec<String> = req
         .cookies
         .iter()
@@ -734,13 +785,10 @@ fn javascript(req: &Request, redact: bool) -> String {
         s.push_str(&header_lines.join(",\n"));
         s.push_str(",\n  },\n");
     }
-    if !req.body.is_empty() {
-        let body = if redact {
-            crate::privacy::redact_body_text(&req.body)
-        } else {
-            req.body.clone()
-        };
-        s.push_str(&format!("  body: {:?},\n", body));
+    match body {
+        SnippetBody::Text { text, .. } => s.push_str(&format!("  body: {:?},\n", text)),
+        SnippetBody::Multipart(_) => s.push_str("  body: form,\n"),
+        SnippetBody::None => {}
     }
     s.push_str("};\n\n");
     s.push_str("fetch(url, options)\n");
@@ -759,7 +807,8 @@ fn httpie(req: &Request, redact: bool) -> String {
         url
     };
     parts.push(format!("'{}'", url.replace('\'', "'\\''")));
-    for (k, v) in collect_send_headers(req, redact) {
+    let body = curl::snippet_body(req, redact);
+    for (k, v) in headers_with_body_type(req, &body, redact) {
         parts.push(format!("'{}:{}'", k, v));
     }
     if let Auth::Basic { username, password } = &req.auth {
@@ -788,16 +837,20 @@ fn httpie(req: &Request, redact: bool) -> String {
     if !cookies.is_empty() {
         parts.push(format!("'Cookie:{}'", cookies.join("; ")));
     }
+    if let SnippetBody::Multipart(fields) = &body {
+        parts.push("--multipart".into());
+        for (k, v) in fields {
+            parts.push(format!(
+                "'{}'",
+                format!("{}={}", k, v).replace('\'', "'\\''")
+            ));
+        }
+    }
     let mut s = parts.join(" ");
-    if !req.body.is_empty() {
-        let body = if redact {
-            crate::privacy::redact_body_text(&req.body)
-        } else {
-            req.body.clone()
-        };
+    if let SnippetBody::Text { text, .. } = body {
         s.push_str(&format!(
             "\n# body (use --raw or pipe stdin):\n# echo {:?} | http ...",
-            body
+            text
         ));
     }
     s
@@ -871,6 +924,66 @@ mod tests {
             assertions: vec![],
             source: None,
         }
+    }
+
+    fn body_mode_request(body_ext: crate::model::BodyExt) -> Request {
+        Request {
+            body: "stale raw text".into(),
+            body_ext: Some(body_ext),
+            headers: vec![],
+            query_params: vec![],
+            cookies: vec![],
+            auth: Auth::None,
+            ..secret_request()
+        }
+    }
+
+    #[test]
+    fn snippets_send_the_body_mode_not_the_raw_text() {
+        use crate::model::BodyExt;
+        let form = body_mode_request(BodyExt::FormUrlEncoded {
+            fields: vec![KvRow::new("a", "1"), KvRow::new("b c", "d")],
+        });
+        for lang in [
+            SnippetLang::Curl,
+            SnippetLang::Python,
+            SnippetLang::JavaScript,
+        ] {
+            let s = render_snippet(&form, lang);
+            assert!(s.contains("a=1&b%20c=d"), "{s}");
+            assert!(s.contains("application/x-www-form-urlencoded"), "{s}");
+            assert!(!s.contains("stale"), "{s}");
+        }
+
+        let multipart = body_mode_request(BodyExt::MultipartForm {
+            fields: vec![KvRow::new("name", "ada")],
+        });
+        let curl = render_snippet(&multipart, SnippetLang::Curl);
+        assert!(curl.contains("--form-string 'name=ada'"), "{curl}");
+        assert!(!curl.contains("stale"), "{curl}");
+
+        let mut graphql = body_mode_request(BodyExt::GraphQL {
+            variables: r#"{"id":1}"#.into(),
+        });
+        graphql.body = "query { me { id } }".into();
+        let curl = render_snippet(&graphql, SnippetLang::Curl);
+        assert!(curl.contains(r#""query":"query { me { id } }""#), "{curl}");
+        assert!(curl.contains(r#""variables":{"id":1}"#), "{curl}");
+        assert!(
+            curl.contains("-H 'Content-Type: application/json'"),
+            "{curl}"
+        );
+    }
+
+    #[test]
+    fn javascript_snippet_sends_basic_auth() {
+        let mut req = secret_request();
+        req.auth = Auth::Basic {
+            username: "ada".into(),
+            password: "pw".into(),
+        };
+        let s = render_snippet(&req, SnippetLang::JavaScript);
+        assert!(s.contains(r#""Authorization": "Basic YWRhOnB3""#), "{s}");
     }
 
     #[test]
