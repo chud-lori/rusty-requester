@@ -14,6 +14,10 @@ upgrades read old files cleanly.
 ## Unreleased
 
 ### Added
+- **Undo for deleted requests.** Deleting a request from the sidebar shows
+  a "Request deleted" toast with an Undo button for a few seconds.
+  Deleting an environment now asks first and says how many variables and
+  cookies go with it. (#127)
 - **Sample workspace on first launch.** A fresh install offers a sample
   collection, two environments and a runner preset that show variables,
   tests, extractors, code snippets and the Collection Runner with data rows.

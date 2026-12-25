@@ -240,6 +240,9 @@ struct ApiClient {
     env_compare_target_id: Option<String>,
 
     toast: Option<(String, f32)>,
+    /// Request removed by the last sidebar Delete, as (folder path, index, request),
+    /// kept while its "Undo" toast is up.
+    deleted_request: Option<(Vec<String>, usize, Request)>,
     focus_search_next_frame: bool,
 
     app_icon: Option<egui::TextureHandle>,
@@ -373,6 +376,8 @@ struct ApiClient {
     confirm_close_draft_id: Option<String>,
     /// Folder or collection awaiting "Delete?" confirmation.
     confirm_delete_folder_id: Option<String>,
+    /// Environment awaiting "Delete?" confirmation in the Environments editor.
+    confirm_delete_env_id: Option<String>,
     /// First-launch offer to load the sample workspace.
     show_sample_offer: bool,
     /// Sample reset or removal awaiting confirmation.
@@ -598,6 +603,7 @@ impl Default for ApiClient {
             env_compare_source_id: None,
             env_compare_target_id: None,
             toast: None,
+            deleted_request: None,
             focus_search_next_frame: false,
             app_icon: None,
             macos_icon_set: false,
@@ -638,6 +644,7 @@ impl Default for ApiClient {
             save_draft_name_focus_pending: false,
             confirm_close_draft_id: None,
             confirm_delete_folder_id: None,
+            confirm_delete_env_id: None,
             show_sample_offer,
             confirm_sample_action: None,
             request_split_px: 320.0,
@@ -1691,6 +1698,7 @@ impl ApiClient {
 
     fn show_toast(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), 2.5));
+        self.deleted_request = None;
     }
 
     /// Kick off the one-click in-app updater. Writes a tiny bash
@@ -2424,6 +2432,7 @@ impl ApiClient {
             || self.save_draft_open
             || self.confirm_close_draft_id.is_some()
             || self.confirm_delete_folder_id.is_some()
+            || self.confirm_delete_env_id.is_some()
             || self.show_sample_offer
             || self.confirm_sample_action.is_some()
     }
@@ -4330,7 +4339,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(checked, 16);
+        assert_eq!(checked, 17);
     }
 
     #[test]
