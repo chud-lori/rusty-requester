@@ -713,6 +713,30 @@ fn offers_sample(outcome: &LoadOutcome) -> bool {
     matches!(outcome, LoadOutcome::Fresh)
 }
 
+/// Atomic write of `data.json`: `<path>.tmp`, fsync, rename. A crash
+/// mid-write leaves the previous file intact. Owner-only on Unix, since
+/// the file holds tokens and cookies.
+fn write_state_file(path: &Path, json: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.tmp");
+    let result = (|| {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        let mut f = opts.open(&tmp)?;
+        f.write_all(json.as_bytes())?;
+        // Without fsync a crash after the rename can still leave a zero-length file.
+        let _ = f.sync_all();
+        drop(f);
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
 /// The overview hides the active tab without closing it, so its id still counts.
 fn active_tab_to_persist(selected: Option<&str>, overview_return: Option<&str>) -> Option<String> {
     selected.or(overview_return).map(str::to_string)
@@ -982,7 +1006,6 @@ impl ApiClient {
     /// Rename is atomic on POSIX; on Windows it's close enough for our
     /// needs since `rename` there uses `MoveFileEx` with replace-existing.
     fn save_state(&mut self) {
-        use std::io::Write;
         // Startup found data.json unreadable and couldn't sideline it —
         // writing now would overwrite the user's real data with this
         // fresh empty workspace. The startup toast already explained.
@@ -1010,33 +1033,12 @@ impl ApiClient {
         let Ok(json) = serialized else {
             return;
         };
-        let tmp = self.storage_path.with_extension("json.tmp");
-        let mut f = match fs::File::create(&tmp) {
-            Ok(f) => f,
-            Err(e) => {
-                self.show_toast(format!("Save failed: {}", e));
-                return;
-            }
-        };
-        if let Err(e) = f.write_all(json.as_bytes()) {
-            let _ = fs::remove_file(&tmp);
-            self.show_toast(format!("Save failed: {}", e));
-            return;
-        }
-        // fsync so the rename target's data is durable on disk before
-        // we swap it into place. Without this, a crash after the rename
-        // can still leave a zero-length file.
-        let _ = f.sync_all();
-        drop(f);
-        // A failed swap means data.json still holds the previous save —
-        // the user must know their latest changes never hit disk.
-        if let Err(e) = fs::rename(&tmp, &self.storage_path) {
+        if let Err(e) = write_state_file(&self.storage_path, &json) {
             eprintln!(
-                "rusty-requester: failed to swap {} into place: {}",
-                tmp.display(),
+                "rusty-requester: failed to save {}: {}",
+                self.storage_path.display(),
                 e
             );
-            let _ = fs::remove_file(&tmp);
             self.show_toast(format!("Save failed: {}", e));
             return;
         }
@@ -4103,6 +4105,21 @@ mod tests {
             LoadOutcome::Fresh => panic!("IO error must not present as a fresh first launch"),
             LoadOutcome::Ok(_) => panic!("unreadable file cannot parse"),
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_state_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = temp_data_path();
+        fs::write(&path, "{}").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+
+        write_state_file(&path, r#"{"folders":[]}"#).unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"folders":[]}"#);
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "mode was {:o}", mode);
     }
 
     fn sample_request(id: &str) -> Request {
