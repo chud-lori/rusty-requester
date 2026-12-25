@@ -116,7 +116,8 @@ The default export policy is `masked`.
 
 - Sensitive auth values, known sensitive row keys, cookies, form fields, and
   OAuth cached tokens are masked with the shared privacy helpers.
-- Environment variable values and cookies are masked by default.
+- Environment variables marked secret or with sensitive-looking keys, and
+  cookies, are masked by default. Masked values are written as `<redacted>`.
 - Collection Settings can add custom comma-separated mask patterns for keys
   such as `x-api-key`, and allow patterns for safe shared keys such as
   `platform` or `env`. Allow patterns win over built-in and custom mask rules.

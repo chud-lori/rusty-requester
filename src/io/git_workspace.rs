@@ -1,5 +1,5 @@
 use crate::model::{Auth, BodyExt, Environment, Folder, HttpMethod, KvRow, OAuth2State, Request};
-use crate::privacy::{is_sensitive_key, mask_secret_value, redact_url_query_and_fragment};
+use crate::privacy::{is_sensitive_key, redact_url_query_and_fragment, REDACTED_VALUE};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -561,7 +561,7 @@ fn export_environment(environment: &Environment, options: &ExportOptions) -> Env
                 .cookies
                 .into_iter()
                 .map(|mut cookie| {
-                    cookie.value = mask_secret_value(&cookie.value);
+                    cookie.value = mask_export_value(&cookie.value);
                     cookie
                 })
                 .collect();
@@ -1434,12 +1434,21 @@ fn mask_rows(rows: &[KvRow], rules: &MaskRules) -> Vec<KvRow> {
     rows.iter()
         .map(|row| {
             let mut row = row.clone();
-            if should_mask_key(&row.key, rules) {
-                row.value = mask_secret_value(&row.value);
+            if row.secret || should_mask_key(&row.key, rules) {
+                row.value = mask_export_value(&row.value);
             }
             row
         })
         .collect()
+}
+
+/// Written files get a fixed placeholder: the display mask keeps most of a short value.
+fn mask_export_value(value: &str) -> String {
+    if value.is_empty() {
+        String::new()
+    } else {
+        REDACTED_VALUE.to_string()
+    }
 }
 
 fn should_mask_key(key: &str, rules: &MaskRules) -> bool {
@@ -1473,11 +1482,11 @@ fn mask_auth(auth: &Auth) -> Auth {
     match auth {
         Auth::None => Auth::None,
         Auth::Bearer { token } => Auth::Bearer {
-            token: mask_secret_value(token),
+            token: mask_export_value(token),
         },
         Auth::Basic { username, password } => Auth::Basic {
             username: username.clone(),
-            password: mask_secret_value(password),
+            password: mask_export_value(password),
         },
         Auth::OAuth2(state) => Auth::OAuth2(Box::new(mask_oauth2_state(state))),
     }
@@ -1485,9 +1494,9 @@ fn mask_auth(auth: &Auth) -> Auth {
 
 fn mask_oauth2_state(state: &OAuth2State) -> OAuth2State {
     let mut state = state.clone();
-    state.config.client_secret = mask_secret_value(&state.config.client_secret);
-    state.access_token = mask_secret_value(&state.access_token);
-    state.refresh_token = mask_secret_value(&state.refresh_token);
+    state.config.client_secret = mask_export_value(&state.config.client_secret);
+    state.access_token = mask_export_value(&state.access_token);
+    state.refresh_token = mask_export_value(&state.refresh_token);
     state
 }
 
@@ -1777,7 +1786,7 @@ mod tests {
         assert!(!first_request.contains("cookie-secret"));
         assert!(!first_request.contains("form-secret"));
         assert!(!first_request.contains("bearer-secret"));
-        assert!(first_request.contains("query-...cret"));
+        assert!(first_request.contains(REDACTED_VALUE));
         assert!(first_request.contains("https://api.example.com/widgets?...#..."));
 
         let second_request = read(root.join(
@@ -1786,6 +1795,35 @@ mod tests {
         assert!(!second_request.contains("oauth-client-secret"));
         assert!(!second_request.contains("oauth-access-token"));
         assert!(!second_request.contains("oauth-refresh-token"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn default_export_hides_secret_variables_and_short_secrets() {
+        let root = temp_workspace("mask-env");
+        let mut jwt = KvRow::new("jwt", "eyJhbGciOiJIUzI1NiJ9");
+        jwt.secret = true;
+        let environment = Environment {
+            id: "env-1".into(),
+            name: "Prod".into(),
+            variables: vec![jwt, KvRow::new("password", "Pa55word!")],
+            cookies: vec![],
+        };
+
+        export_workspace_with_environments_to_dir(
+            &fixture_folders(),
+            &[environment],
+            &root,
+            ExportOptions::default(),
+        )
+        .unwrap();
+
+        let mut exported = String::new();
+        for entry in fs::read_dir(root.join(ENVIRONMENTS_DIR)).unwrap() {
+            exported.push_str(&read(entry.unwrap().path()));
+        }
+        assert!(!exported.contains("eyJhbG"), "{exported}");
+        assert!(!exported.contains("Pa55"), "{exported}");
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1810,7 +1848,7 @@ mod tests {
 
         assert!(first_request.contains("Bearer header-secret"));
         assert!(!first_request.contains("platform: android"));
-        assert!(first_request.contains("platform: *******"));
+        assert!(first_request.contains(&format!("platform: {REDACTED_VALUE}")));
         let _ = fs::remove_dir_all(root);
     }
 
