@@ -45,35 +45,17 @@ pub fn build_client(settings: &AppSettings) -> reqwest::Client {
 }
 
 /// Extract `(host, path)` from an absolute URL for cookie-jar
-/// matching. Never fails — returns empty strings on a malformed URL
-/// so callers keep working. We avoid pulling in the `url` crate
-/// since everything else we do here is string-based already.
+/// matching. Never fails — returns an empty host on a malformed URL
+/// so callers keep working. Uses the same parser reqwest sends with, so
+/// the jar always matches the host the request actually goes to.
 pub fn parse_url_host_path(url: &str) -> (String, String) {
-    let rest = url
-        .trim_start_matches("https://")
-        .trim_start_matches("http://")
-        .trim_start_matches("ws://")
-        .trim_start_matches("wss://");
-    let (host_port, path_and_q) = match rest.find('/') {
-        Some(i) => rest.split_at(i),
-        None => (rest, "/"),
-    };
-    let host = host_port
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let path = path_and_q
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("/")
-        .to_string();
-    let path = if path.is_empty() {
-        "/".to_string()
-    } else {
-        path
-    };
-    (host, path)
+    match reqwest::Url::parse(url) {
+        Ok(u) => (
+            u.host_str().unwrap_or("").to_ascii_lowercase(),
+            u.path().to_string(),
+        ),
+        Err(_) => (String::new(), "/".to_string()),
+    }
 }
 
 /// Ensure the URL has a scheme so reqwest can parse it. Defaults to
@@ -660,6 +642,18 @@ fn trim_partial_utf8_tail(buf: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookie_host_is_the_host_the_request_goes_to() {
+        assert_eq!(
+            parse_url_host_path("https://api.example.com:x@evil.example/steal?q=1"),
+            ("evil.example".to_string(), "/steal".to_string())
+        );
+        assert_eq!(
+            parse_url_host_path("http://API.Example.com:8080"),
+            ("api.example.com".to_string(), "/".to_string())
+        );
+    }
 
     #[test]
     fn trims_partial_utf8_at_cut() {
