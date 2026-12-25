@@ -37,6 +37,9 @@ upgrades read old files cleanly.
   Ctrl+Tab and Ctrl+Shift+Tab switch tabs, and the actions palette has
   "Switch to next environment". `docs/accessibility.md` lists each workflow
   and what egui still can't do. (#35)
+- Sending a request that still holds a `{{variable}}` with no value shows
+  a toast naming it, such as "No value for {{token}} in Staging" or "No
+  environment selected". The request is still sent. (#128)
 
 ### Fixed
 - Icon buttons, request tabs and section tabs show a focus ring when reached
