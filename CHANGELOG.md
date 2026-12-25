@@ -39,6 +39,9 @@ upgrades read old files cleanly.
   and what egui still can't do. (#35)
 
 ### Fixed
+- A request that fails to send names the reason, such as "Connection
+  refused" or a DNS or certificate error, instead of repeating the URL.
+  The URL moves to a line under it. (#126)
 - Icon buttons, request tabs and section tabs show a focus ring when reached
   with Tab, and icon-only buttons have tooltips and screen-reader names.
 - Opening a dialog no longer leaves the field behind it taking keystrokes,
