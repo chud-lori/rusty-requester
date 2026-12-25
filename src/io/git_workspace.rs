@@ -1837,7 +1837,7 @@ mod tests {
 
         assert!(first_request.contains("Bearer header-secret"));
         assert!(!first_request.contains("platform: android"));
-        assert!(first_request.contains("platform: *******"));
+        assert!(first_request.contains(&format!("platform: {REDACTED_VALUE}")));
         let _ = fs::remove_dir_all(root);
     }
 
