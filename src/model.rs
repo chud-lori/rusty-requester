@@ -169,8 +169,13 @@ pub enum AssertionResult {
 pub enum BodyExt {
     /// Sent as `application/x-www-form-urlencoded` with keys/values from `fields`.
     FormUrlEncoded { fields: Vec<KvRow> },
-    /// Sent as `multipart/form-data` with text-only parts from `fields`.
-    MultipartForm { fields: Vec<KvRow> },
+    /// Sent as `multipart/form-data`: text parts from `fields`, file parts
+    /// from `files` (key = field name, value = file path).
+    MultipartForm {
+        fields: Vec<KvRow>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<KvRow>,
+    },
     /// Sent as JSON `{"query": <body>, "variables": <parsed variables>}`
     /// with `application/json` content type.
     GraphQL { variables: String },

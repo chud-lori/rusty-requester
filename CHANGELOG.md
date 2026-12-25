@@ -14,6 +14,13 @@ upgrades read old files cleanly.
 ## Unreleased
 
 ### Added
+- **File parts in form-data bodies.** The form-data body mode has a **Files**
+  table next to its text fields. **Choose file…** adds a part with the file's
+  path, and the file is read and attached when the request is sent, with a
+  content type guessed from its extension. A missing file fails the send with
+  its path. Pasted cURL commands keep `-F name=@path` as a file part and
+  `-F name=value` as a text field. Workspace sync writes file parts to a
+  `body:multipart:files` block. (#130)
 - **Sample workspace on first launch.** A fresh install offers a sample
   collection, two environments and a runner preset that show variables,
   tests, extractors, code snippets and the Collection Runner with data rows.
