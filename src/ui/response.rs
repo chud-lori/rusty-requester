@@ -285,13 +285,15 @@ impl ApiClient {
                     ui.label(egui::RichText::new(headline).size(14.5).color(muted()));
                     ui.add_space(12.0);
 
-                    // Error detail pill: red-tinted bar with the
-                    // leading line of `response_text` (which holds
-                    // reqwest's flattened error chain for failures
-                    // and our own message for cancels).
-                    let detail = first_line(&self.response_text);
+                    // Error detail pill: the root cause from the chain
+                    // in `response_text`, with the request line under it.
+                    let (detail, context) = error_detail(&self.response_text);
                     let prefix = if cancelled { "Cancelled:" } else { "Error:" };
                     render_error_pill(ui, tint, prefix, &detail);
+                    if let Some(context) = context {
+                        ui.add_space(6.0);
+                        ui.label(egui::RichText::new(context).size(11.5).color(muted()));
+                    }
 
                     ui.add_space(14.0);
                     // Quiet hint line. Different suggestions per
@@ -1953,18 +1955,32 @@ fn format_event_ts(ms: u64) -> String {
     format!("{:02}:{:02}:{:02}.{:03}", h, m, s, millis)
 }
 
-/// Pull the first non-empty line from a multi-line error chain. The
-/// rest of the text still renders elsewhere if the user wants it
-/// (e.g. in the Headers tab or via Raw view); the pill only needs
-/// the human-readable summary line.
-fn first_line(s: &str) -> String {
-    s.lines()
+/// Split an error chain from `format_request_error` into the root cause
+/// (the last `caused by:` line) and the first line as context. Without a
+/// cause the first line is the detail. Copy still copies the whole chain.
+fn error_detail(s: &str) -> (String, Option<String>) {
+    let first = s
+        .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or(s)
         .trim_start_matches("Error:")
-        .trim_start_matches("error sending request for url")
         .trim()
-        .to_string()
+        .to_string();
+    let root = s
+        .lines()
+        .rev()
+        .find_map(|l| l.trim().strip_prefix("caused by:"))
+        .map(|l| l.trim().to_string());
+    match root {
+        Some(root) if !root.is_empty() => (root, Some(first).filter(|f| !f.is_empty())),
+        _ => (
+            first
+                .trim_start_matches("error sending request for url")
+                .trim()
+                .to_string(),
+            None,
+        ),
+    }
 }
 
 /// Error detail pill. Red/amber-tinted rounded bar with an icon,
@@ -2608,6 +2624,32 @@ mod tests {
             "pill centre {} vs panel centre {}",
             pill.center().x,
             area.center().x
+        );
+    }
+
+    #[test]
+    fn failed_request_detail_names_the_refused_connection() {
+        let port = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap().port()
+        };
+        let url = format!("http://127.0.0.1:{port}/");
+        let err = crate::net::build_runtime()
+            .block_on(reqwest::Client::new().get(&url).send())
+            .expect_err("nothing listens on the port");
+        let (detail, context) = error_detail(&crate::net::format_request_error(&err));
+        assert!(
+            detail.to_lowercase().contains("refused"),
+            "detail should name the cause, got {detail:?}"
+        );
+        assert!(context.expect("url line kept").contains(&url));
+    }
+
+    #[test]
+    fn cancel_message_without_cause_is_the_detail() {
+        assert_eq!(
+            error_detail("Request was cancelled by the user."),
+            ("Request was cancelled by the user.".to_string(), None)
         );
     }
 }
