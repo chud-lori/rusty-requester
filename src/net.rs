@@ -109,6 +109,24 @@ pub fn format_request_error(err: &reqwest::Error) -> String {
     msg
 }
 
+fn failed_response(body: String) -> ResponseData {
+    ResponseData {
+        body,
+        status: "Failed".to_string(),
+        time: "0ms".to_string(),
+        headers: vec![],
+        set_cookies: vec![],
+        response_headers_bytes: 0,
+        response_body_bytes: 0,
+        request_headers_bytes: 0,
+        request_body_bytes: 0,
+        prepare_ms: 0,
+        waiting_ms: 0,
+        download_ms: 0,
+        total_ms: 0,
+    }
+}
+
 /// Fire a single HTTP request and return a fully-populated
 /// `ResponseData`. Async because `ApiClient` now spawns it onto the
 /// long-lived tokio runtime as a `JoinHandle` that can be `.abort()`ed
@@ -258,11 +276,24 @@ pub async fn execute_request_async(
                     .collect();
                 req_builder = req_builder.form(&pairs);
             }
-            Some(BodyExt::MultipartForm { fields }) => {
+            Some(BodyExt::MultipartForm { fields, files }) => {
                 let mut form = reqwest::multipart::Form::new();
                 for f in substitute_kvs(fields, env) {
                     if f.enabled && !f.key.is_empty() {
                         form = form.text(f.key, f.value);
+                    }
+                }
+                for f in substitute_kvs(files, env) {
+                    if f.enabled && !f.key.is_empty() {
+                        form = match form.file(f.key, &f.value).await {
+                            Ok(form) => form,
+                            Err(e) => {
+                                return failed_response(format!(
+                                    "Error: could not read file {}: {}",
+                                    f.value, e
+                                ))
+                            }
+                        };
                     }
                 }
                 req_builder = req_builder.multipart(form);
@@ -281,23 +312,7 @@ pub async fn execute_request_async(
 
         let built = match req_builder.build() {
             Ok(r) => r,
-            Err(e) => {
-                return ResponseData {
-                    body: format!("Error: {}", e),
-                    status: "Failed".to_string(),
-                    time: "0ms".to_string(),
-                    headers: vec![],
-                    set_cookies: vec![],
-                    response_headers_bytes: 0,
-                    response_body_bytes: 0,
-                    request_headers_bytes: 0,
-                    request_body_bytes: 0,
-                    prepare_ms: 0,
-                    waiting_ms: 0,
-                    download_ms: 0,
-                    total_ms: 0,
-                };
-            }
+            Err(e) => return failed_response(format!("Error: {}", e)),
         };
         let req_line = format!("{} {} HTTP/1.1\r\n", built.method(), built.url().as_str(),);
         let request_headers_bytes = req_line.len()
@@ -642,6 +657,7 @@ fn trim_partial_utf8_tail(buf: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::KvRow;
 
     #[test]
     fn cookie_host_is_the_host_the_request_goes_to() {
@@ -678,5 +694,75 @@ mod tests {
         let mut buf = vec![b'a', 0xFF, b'b'];
         trim_partial_utf8_tail(&mut buf);
         assert_eq!(buf, vec![b'a', 0xFF, b'b']);
+    }
+
+    fn send_multipart_with_file(path: &str) -> (ResponseData, String) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return String::new();
+            };
+            sock.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut seen = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !String::from_utf8_lossy(&seen).ends_with("--\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => seen.extend_from_slice(&buf[..n]),
+                }
+            }
+            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            String::from_utf8_lossy(&seen).into_owned()
+        });
+        let mut request =
+            crate::io::curl::parse_curl(&format!("curl -X POST http://127.0.0.1:{port}/upload"))
+                .unwrap();
+        request.body_ext = Some(BodyExt::MultipartForm {
+            fields: vec![KvRow::new("title", "Q3")],
+            files: vec![KvRow::new("doc", path)],
+        });
+        let client = build_client(&AppSettings::default());
+        let response =
+            build_runtime().block_on(execute_request_async(client, request, None, 0, None));
+        if response.status == "Failed" {
+            // Unblock the server thread, which is still waiting in accept().
+            let _ = std::net::TcpStream::connect(("127.0.0.1", port));
+        }
+        (response, server.join().unwrap())
+    }
+
+    #[test]
+    fn multipart_file_rows_send_the_file_contents() {
+        let path = std::env::temp_dir().join(format!("rr-upload-{}.txt", std::process::id()));
+        std::fs::write(&path, "hello from a file").unwrap();
+        let (response, seen) = send_multipart_with_file(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(response.status, "200 OK");
+        let file_name = path.file_name().unwrap().to_str().unwrap();
+        assert!(
+            seen.contains(&format!(
+                "Content-Disposition: form-data; name=\"doc\"; filename=\"{file_name}\""
+            )),
+            "{seen}"
+        );
+        assert!(seen.contains("Content-Type: text/plain"), "{seen}");
+        assert!(seen.contains("hello from a file"), "{seen}");
+        assert!(seen.contains("name=\"title\"\r\n\r\nQ3"), "{seen}");
+    }
+
+    #[test]
+    fn missing_multipart_file_fails_with_its_path() {
+        let missing = std::env::temp_dir().join("rr-upload-does-not-exist.bin");
+        let (response, _) = send_multipart_with_file(missing.to_str().unwrap());
+        assert_eq!(response.status, "Failed");
+        assert!(
+            response.body.contains(missing.to_str().unwrap()),
+            "{}",
+            response.body
+        );
     }
 }

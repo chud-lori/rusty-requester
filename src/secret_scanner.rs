@@ -90,7 +90,7 @@ fn scan_request(request: &Request, path: &str, findings: &mut Vec<SecretFinding>
             BodyExt::FormUrlEncoded { fields } => {
                 scan_rows(fields, &format!("{} form body", path), findings);
             }
-            BodyExt::MultipartForm { fields } => {
+            BodyExt::MultipartForm { fields, .. } => {
                 scan_rows(fields, &format!("{} multipart body", path), findings);
             }
             BodyExt::GraphQL { variables } => {
@@ -463,8 +463,9 @@ fn redact_body_ext(body_ext: &BodyExt) -> BodyExt {
         BodyExt::FormUrlEncoded { fields } => BodyExt::FormUrlEncoded {
             fields: redact_rows(fields),
         },
-        BodyExt::MultipartForm { fields } => BodyExt::MultipartForm {
+        BodyExt::MultipartForm { fields, files } => BodyExt::MultipartForm {
             fields: redact_rows(fields),
+            files: files.clone(),
         },
         BodyExt::GraphQL { variables } => BodyExt::GraphQL {
             variables: redact_body(variables),

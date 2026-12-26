@@ -792,11 +792,12 @@ fn push_body_blocks(out: &mut String, request: &Request) -> Result<(), String> {
             }
             push_kv_block(out, "body:form", fields);
         }
-        Some(BodyExt::MultipartForm { fields }) => {
+        Some(BodyExt::MultipartForm { fields, files }) => {
             if !request.body.is_empty() {
                 push_rr_text_block(out, "body:raw", &request.body);
             }
             push_kv_block(out, "body:multipart", fields);
+            push_kv_block(out, "body:multipart:files", files);
         }
         Some(BodyExt::GraphQL { variables }) => {
             if !request.body.is_empty() {
@@ -1164,11 +1165,20 @@ impl BlockRrDocument {
                 }),
             ));
         }
-        if let Some(fields) = self.take_dict("body:multipart") {
+        let fields = self.take_dict("body:multipart");
+        let files = self.take_dict("body:multipart:files");
+        if fields.is_some() || files.is_some() {
             return Ok((
                 self.take_block("body:raw").unwrap_or_default(),
                 Some(BodyExt::MultipartForm {
-                    fields: dict_to_rows(fields, self.take_dict("body:multipart:docs")),
+                    fields: dict_to_rows(
+                        fields.unwrap_or_default(),
+                        self.take_dict("body:multipart:docs"),
+                    ),
+                    files: dict_to_rows(
+                        files.unwrap_or_default(),
+                        self.take_dict("body:multipart:files:docs"),
+                    ),
                 }),
             ));
         }
@@ -1423,8 +1433,9 @@ fn mask_body_ext(body_ext: BodyExt, rules: &MaskRules) -> BodyExt {
         BodyExt::FormUrlEncoded { fields } => BodyExt::FormUrlEncoded {
             fields: mask_rows(&fields, rules),
         },
-        BodyExt::MultipartForm { fields } => BodyExt::MultipartForm {
+        BodyExt::MultipartForm { fields, files } => BodyExt::MultipartForm {
             fields: mask_rows(&fields, rules),
+            files,
         },
         BodyExt::GraphQL { variables } => BodyExt::GraphQL { variables },
     }
@@ -2003,6 +2014,33 @@ mod tests {
         assert_eq!(
             import_workspace_from_dir(&root).unwrap()[0].requests[0].body,
             "line one\nRR_BLOCK\nline two"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn native_rr_round_trips_multipart_file_parts() {
+        let mut folders = fixture_folders();
+        folders[0].requests[0].body = String::new();
+        folders[0].requests[0].body_ext = Some(BodyExt::MultipartForm {
+            fields: vec![],
+            files: vec![KvRow::new("avatar", "uploads/avatar.png")],
+        });
+        let root = temp_workspace("multipart-files");
+
+        export_workspace_to_dir(
+            &folders,
+            &root,
+            ExportOptions {
+                secret_policy: SecretPolicy::Include,
+                ..ExportOptions::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            import_workspace_from_dir(&root).unwrap()[0].requests[0].body_ext,
+            folders[0].requests[0].body_ext
         );
         let _ = fs::remove_dir_all(root);
     }

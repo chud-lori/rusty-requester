@@ -957,6 +957,7 @@ mod tests {
 
         let multipart = body_mode_request(BodyExt::MultipartForm {
             fields: vec![KvRow::new("name", "ada")],
+            files: vec![],
         });
         let curl = render_snippet(&multipart, SnippetLang::Curl);
         assert!(curl.contains("--form-string 'name=ada'"), "{curl}");

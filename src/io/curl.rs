@@ -181,7 +181,7 @@ pub fn snippet_body(req: &Request, redact: bool) -> SnippetBody {
                 .join("&");
             typed("application/x-www-form-urlencoded", text)
         }
-        Some(BodyExt::MultipartForm { fields: rows }) => {
+        Some(BodyExt::MultipartForm { fields: rows, .. }) => {
             let pairs: Vec<(String, String)> = fields(rows)
                 .into_iter()
                 .map(|(k, v)| {
@@ -255,6 +255,8 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
     let mut body = String::new();
     let mut auth = Auth::None;
     let mut data_given = false;
+    let mut form_fields: Vec<KvRow> = Vec::new();
+    let mut form_files: Vec<KvRow> = Vec::new();
     let mut positional: Vec<String> = Vec::new();
 
     let start = if tokens[0].eq_ignore_ascii_case("curl") {
@@ -291,6 +293,20 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
                     };
                     push_data(&mut body, &part);
                     data_given = true;
+                }
+            }
+            "-F" | "--form" | "--form-string" => {
+                i += 1;
+                if i < tokens.len() {
+                    if let Some((name, value)) = tokens[i].split_once('=') {
+                        match value.strip_prefix('@') {
+                            // shortcut: drops ;type= and ;filename= options, until someone needs them.
+                            Some(path) if tok != "--form-string" => form_files
+                                .push(KvRow::new(name, path.split(';').next().unwrap_or(path))),
+                            _ => form_fields.push(KvRow::new(name, value)),
+                        }
+                        data_given = true;
+                    }
                 }
             }
             "--data-urlencode" => {
@@ -425,7 +441,14 @@ pub fn parse_curl(input: &str) -> Result<Request, String> {
         headers: filtered_headers,
         cookies,
         body,
-        body_ext: None,
+        body_ext: if form_fields.is_empty() && form_files.is_empty() {
+            None
+        } else {
+            Some(BodyExt::MultipartForm {
+                fields: form_fields,
+                files: form_files,
+            })
+        },
         auth,
         extractors: Vec::new(),
         assertions: Vec::new(),
@@ -923,5 +946,25 @@ mod tests {
         assert!(s.contains("-u 'ada:<redacted>'"));
         assert!(s.contains("\"password\": \"<redacted>\""));
         assert!(!s.contains("secret"));
+    }
+
+    #[test]
+    fn form_flags_import_as_multipart_text_and_file_parts() {
+        let r = parse_curl(
+            "curl https://api.example.com/upload -F 'title=Q3 report' \\
+             -F 'doc=@/tmp/report.pdf;type=application/pdf' --form-string 'handle=@ada'",
+        )
+        .unwrap();
+        assert_eq!(r.method, HttpMethod::POST);
+        assert_eq!(
+            r.body_ext,
+            Some(BodyExt::MultipartForm {
+                fields: vec![
+                    KvRow::new("title", "Q3 report"),
+                    KvRow::new("handle", "@ada")
+                ],
+                files: vec![KvRow::new("doc", "/tmp/report.pdf")],
+            })
+        );
     }
 }

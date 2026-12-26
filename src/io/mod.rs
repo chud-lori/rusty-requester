@@ -1013,6 +1013,7 @@ fn postman_to_request(name: &str, r: &PostmanRequest) -> Request {
         }),
         Some(b) if b.mode == "formdata" => Some(BodyExt::MultipartForm {
             fields: variable_rows(&b.formdata),
+            files: vec![],
         }),
         _ => None,
     };
@@ -1850,7 +1851,7 @@ paths:
         let fields = |r: &Request| -> Vec<(String, String, bool)> {
             let rows = match &r.body_ext {
                 Some(BodyExt::FormUrlEncoded { fields })
-                | Some(BodyExt::MultipartForm { fields }) => fields,
+                | Some(BodyExt::MultipartForm { fields, .. }) => fields,
                 _ => panic!("{} has no form body", r.name),
             };
             rows.iter()

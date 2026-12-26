@@ -20,7 +20,7 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 - 🍪 Cookies list (merged into a `Cookie` header on send)
 - 🔐 Auth presets: **No Auth · Bearer Token · Basic Auth · OAuth 2.0** + **JWT decoder** (Bearer tokens auto-decode below the input — header & payload pretty JSON, scope/exp at a glance)
 - 🪪 **OAuth 2.0 Authorization Code + PKCE** *(v0.15)* — click **Get New Token** in the Auth tab; browser opens the provider's authorize URL, loopback listener catches the redirect, code is exchanged for a token via the provider's `token_url`. Access token auto-injected as `Authorization: Bearer <token>` on every send. Live status badge (valid / expired / refreshing soon). No client secret required for PKCE clients.
-- 📦 **Body modes**: Raw / `x-www-form-urlencoded` / `multipart/form-data` / **GraphQL** (query + variables, sent as `application/json`)
+- 📦 **Body modes**: Raw / `x-www-form-urlencoded` / `multipart/form-data` with text and file parts / **GraphQL** (query + variables, sent as `application/json`)
 - 📐 **Line-numbered request body** with subtle `Beautify` / `Minify` action links
 - 🌱 **Environment variables** — define key/value vars per environment, reference them anywhere with `{{varname}}`. Switch active env from the sidebar.
 - 📜 **Request history** — every send is logged (method, URL, status, time, response preview); browse the last 200 from the sidebar's History tab.
@@ -134,6 +134,7 @@ Supported `curl` flags:
 - `-X / --request` — method
 - `-H / --header` — headers
 - `-d / --data / --data-raw / --data-binary` — body (also implies `POST` if no `-X`)
+- `-F / --form`: multipart parts; `name=@path` becomes a file part (`--form-string` is always text)
 - `-u / --user` — Basic auth
 - `-b / --cookie` — cookies (split into the Cookies list)
 - `-A`, `-e`, `--url`, `-G`, `-I`, and line-continuations (`\`)
@@ -239,7 +240,7 @@ In the request's **Body** tab pick a mode:
 
 - **Raw** — what you'd expect; pair with a `Content-Type` header for JSON / XML / etc.
 - **x-www-form-urlencoded** — table of key/value fields, encoded as `key=val&...`.
-- **form-data** — same shape but sent as `multipart/form-data` (text fields only for now).
+- **form-data**: same shape but sent as `multipart/form-data`. A second **Files** table holds file parts: field name and file path, filled in by **Choose file…**. The file is read when you send; a missing file fails the send with its path.
 - **GraphQL** — Query + Variables (JSON) editors. Sent as `{ "query": ..., "variables": ... }` with `application/json`.
 
 ### Searching
