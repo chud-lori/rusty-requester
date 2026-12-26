@@ -14,7 +14,7 @@ source line. Nothing in it was invented. The `Dial` line and anything under
 ## Identity
 
 Rusty Requester is a native, offline API client: a single binary written in
-Rust on `egui`, positioned as a Postman alternative that does not carry a
+Rust on `egui`, positioned as an API client that does not carry a
 browser runtime.
 Source: `Cargo.toml:8` (crate description), `readme.md:9`.
 
@@ -95,11 +95,11 @@ that bled on dark, and away from a coral `#EF5350` that overshot into pink.
 Source: `src/theme.rs:22-29` at `cedecae`.
 
 Two accent values are deliberately **not** carried onto the site: the per
-method colors (`m_get` to `m_patch` in `src/theme.rs`) and the Postman blue
+method colors (`m_get` to `m_patch` in `src/theme.rs`) and the Postman theme's blue
 (`POSTMAN_TOKENS.accent`). Both belong to the app's request UI, and importing them
 would push the page past three colors with nothing to spend them on.
 
-The Postman blue `#3A82E6` was sampled from the live product, but white on it
+The Postman theme's blue `#3A82E6` is too light for text: white on it
 is 3.81:1 and it is 3.81:1 as text on white. The app keeps it for the focus
 ring, tab underline and selection bar, uses `#2F6FCC` for the primary button
 fill (4.92:1), and `#2C6AC4` for accent text so it also clears 4.5:1 on the
@@ -180,7 +180,7 @@ rather than guessed.
    been removed from the rewritten page. If they were measured, where, on what
    hardware, and with what method, so the page can cite it?
 
-2. **Where did the Postman / Insomnia / Bruno comparison figures come from?**
+2. **Where did the comparison figures for other API clients come from?**
    The download sizes, idle RAM ranges, cold-start ranges and npm dependency
    counts (`docs/index.html:297-304`, `readme.md:72-82`) have no source in the
    repo. The comparison table has been removed. If there is a measurement
