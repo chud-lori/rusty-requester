@@ -1408,34 +1408,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
-    fn debug_user_postman_file() {
-        let path = "/Users/nurchudlori/Documents/Personal.postman_collection.json";
-        let content = std::fs::read_to_string(path).expect("read user file");
-        let result = import_from_str(&content, "json").map(|i| i.folders);
-        match result {
-            Ok(folders) => {
-                fn walk(f: &Folder, _depth: usize) -> (usize, usize) {
-                    let mut reqs = f.requests.len();
-                    let mut subs = f.subfolders.len();
-                    for s in &f.subfolders {
-                        let (r, sub) = walk(s, _depth + 1);
-                        reqs += r;
-                        subs += sub;
-                    }
-                    (reqs, subs)
-                }
-                println!("Imported {} top-level folder(s)", folders.len());
-                for f in &folders {
-                    let (r, s) = walk(f, 0);
-                    println!("  {} → {} requests, {} subfolders total", f.name, r, s);
-                }
-            }
-            Err(e) => panic!("import failed: {}", e),
-        }
-    }
-
-    #[test]
     fn import_postman_basic_auth_object_form() {
         let postman = r#"{
             "info": {"name": "X", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},

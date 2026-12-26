@@ -8,7 +8,7 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 
 - 🚀 **Truly native** — Rust + `egui`, no Electron, no Chromium
 - 💾 **Fully offline** — app data stays local; collections can also be exported as reviewable `.rr` files for Git, with no cloud account or telemetry
-- 🎨 **Dark / Light / Postman themes** — rust-orange / amber accents on either a deep Monokai-style dark canvas *(v0.1)* or a GitHub-ish near-white canvas *(v0.14)*; plus a **Postman** theme (pure-white canvas, warm-gray sidebar chrome, Postman-blue accent) *(v0.18)*. All three themes use Inter as the UI font. Toggle in Settings, preview immediately, and persist only when Save is pressed. Syntax-highlighted response body adapts: Monokai on dark, dark-on-paper on the paper themes.
+- 🎨 **Dark / Light / Postman themes** — rust-orange / amber accents on either a deep Monokai-style dark canvas *(v0.1)* or a GitHub-ish near-white canvas *(v0.14)*; plus a **Postman** theme (pure-white canvas, warm-gray sidebar chrome, blue accent) *(v0.18)*. All three themes use Inter as the UI font. Toggle in Settings, preview immediately, and persist only when Save is pressed. Syntax-highlighted response body adapts: Monokai on dark, dark-on-paper on the paper themes.
 - 🍎 Release builds for Apple Silicon, Intel Mac and Linux x86_64. Windows builds from source only; no Windows build is published
 - 🪟 **Native macOS title-bar integration** — traffic-light buttons float over the app content (no dark stub strip above the workspace).
 
@@ -16,7 +16,7 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 
 - 🔧 Full HTTP methods: `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `QUERY`, `HEAD`, `OPTIONS`
 - 📝 Tabbed editor: **Params · Headers · Cookies · Body · Auth · Tests**
-- 🔗 **Bidirectional URL ↔ Params sync** (Postman-style): type `?foo=bar` in the URL bar → params populate the table; edit the table → URL bar rebuilds. Auto-growing "ghost" row.
+- 🔗 **Bidirectional URL ↔ Params sync**: type `?foo=bar` in the URL bar → params populate the table; edit the table → URL bar rebuilds. Auto-growing "ghost" row.
 - 🍪 Cookies list (merged into a `Cookie` header on send)
 - 🔐 Auth presets: **No Auth · Bearer Token · Basic Auth · OAuth 2.0** + **JWT decoder** (Bearer tokens auto-decode below the input — header & payload pretty JSON, scope/exp at a glance)
 - 🪪 **OAuth 2.0 Authorization Code + PKCE** *(v0.15)* — click **Get New Token** in the Auth tab; browser opens the provider's authorize URL, loopback listener catches the redirect, code is exchanged for a token via the provider's `token_url`. Access token auto-injected as `Authorization: Bearer <token>` on every send. Live status badge (valid / expired / refreshing soon). No client secret required for PKCE clients.
@@ -29,10 +29,10 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 
 ## Responses
 
-- 📊 Status pill + response time + size rendered inline with the Body/Headers tab row, on the right (Postman-style: `Body  Headers  JSON Tree Raw  [🔍][📋][💾]    200 OK · 54 ms · 434 B`)
+- 📊 Status pill + response time + size rendered inline with the Body/Headers tab row, on the right (`Body  Headers  JSON Tree Raw  [🔍][📋][💾]    200 OK · 54 ms · 434 B`)
 - 🛈 **Size hover tooltip** — breakdown of response headers/body and request headers/body bytes
 - 🛈 **Time hover tooltip** — gantt-style phase breakdown: Prepare · Waiting (TTFB) · Download
-- 🧩 **Body view modes**: **JSON** (syntax-highlighted code editor with line numbers + Postman-style fold chevrons next to every multi-line `{` / `[` — *(v0.18.4)*), **Tree** (collapsible JSON tree with filter + right-click "Copy path"), **Preview** (HTML rendered as readable text for error pages / login challenges), **Events** (structured log for `text/event-stream` / SSE responses), **Diff** (unified +/− against the previous response), **Raw** (verbatim) — pills are inline with the section tabs and don't scroll away
+- 🧩 **Body view modes**: **JSON** (syntax-highlighted code editor with line numbers + fold chevrons next to every multi-line `{` / `[` — *(v0.18.4)*), **Tree** (collapsible JSON tree with filter + right-click "Copy path"), **Preview** (HTML rendered as readable text for error pages / login challenges), **Events** (structured log for `text/event-stream` / SSE responses), **Diff** (unified +/− against the previous response), **Raw** (verbatim) — pills are inline with the section tabs and don't scroll away
 - 🪗 **JSON folding** *(v0.18.4)* — click the chevron next to any `{` or `[` to collapse it into a `{ …}` / `[ …]` placeholder; click again to expand. Selection / copy / ⌘F search keep working over the visible (un-folded) text. Fold state is per-response and resets on every Send.
 - 🧠 **Per-request response cache** *(v0.15.6)* — switching tabs preserves each request's last response (body, status, timings, headers, SSE events, assertion results). Session-only; closed tabs drop their cache.
 - 📡 **Server-Sent Events (SSE)** *(v0.10)* — native streaming support for LLM / event-stream APIs. Auto-detected by `Content-Type: text/event-stream`; events flow into a collapsible-per-row Events view with auto-scroll, per-event timestamps, and JSON-pretty-printed data. Cancel aborts the stream instantly.
@@ -276,7 +276,7 @@ Type in the **🔎 Search** box in the sidebar. It filters by request name, URL,
 ### HTTP method colors
 
 The method name next to each request is rendered as colored text (no
-filled pill background — matches Postman's current look):
+filled pill background):
 
 - 🟢 **GET** — patina green (`#86AC71`)
 - 🟠 **POST** — amber gold (`#F59E0B`)
@@ -323,7 +323,7 @@ Foundations
 - [x] Request history — last 200 sends with preview
 
 Workflow
-- [x] Postman-style request tabs (open multiple requests, switch with one click) with hover preview
+- [x] Request tabs (open multiple requests, switch with one click) with hover preview
 - [x] **Duplicate tab (⌘D) and pinned tabs** — pinned tabs skip ⌘W / "Close all"
 - [x] **"Save changes?" confirmation** — closing a draft with unsaved content prompts (Don't save / Cancel / Save)
 - [x] Inline rename via double-click; F2 shortcut

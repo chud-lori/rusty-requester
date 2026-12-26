@@ -86,9 +86,6 @@ this one does, all of it checkable in this repository:
 | Response HTML | Rendered as markup in `egui`. No DOM, no JavaScript engine. |
 | Dependencies | 561 package entries in `Cargo.lock`. Verify with `grep -c '^\[\[package\]\]' Cargo.lock`. |
 
-Bruno is the closest match in spirit: offline, file-based, open source.
-It is a good product. The difference is the runtime.
-
 ### Why Rust for an API client?
 
 - **Memory safety.** A malformed response can't buffer-overflow the
@@ -115,7 +112,7 @@ It is a good product. The difference is the runtime.
 
 Tabbed request editor, per-environment variables + cookie jar,
 Postman Collection v2.1 import, syntax-highlighted JSON (with
-Postman-style fold chevrons on every `{` / `[`) / Tree / HTML / SSE
+fold chevrons on every `{` / `[`) / Tree / HTML / SSE
 views, **Server-Sent Events streaming** for LLM APIs, **Cancel**
 mid-flight, **Response diff** across sends, **Collection Runner** with
 CSV/JSON data rows, presets, detail drilldowns, scoped runs, safe
