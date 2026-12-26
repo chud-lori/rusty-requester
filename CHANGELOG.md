@@ -14,6 +14,10 @@ upgrades read old files cleanly.
 ## Unreleased
 
 ### Added
+- **Move a request to another folder or collection.** Right-click a saved
+  request and choose **Move to…** to pick the target in the folder tree,
+  with search and **New folder**. The request keeps its id, and open tabs
+  follow it to the new folder. (#131)
 - **File parts in form-data bodies.** The form-data body mode has a **Files**
   table next to its text fields. **Choose file…** adds a part with the file's
   path, and the file is read and attached when the request is sent, with a

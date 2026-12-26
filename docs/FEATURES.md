@@ -69,6 +69,7 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 - 🪆 **Duplicate** folders recursively (keeps structure, fresh UUIDs) or individual requests
 - 💾 **Save draft to any folder** — the save-draft modal shows a full folder tree with search + "New folder"
 - 🔄 **Drag to reorder** requests within a folder (drag the row, drop on a new position)
+- 📂 **Move to another folder or collection**: right-click a request, choose **Move to…**, and pick the target in the same folder tree the save-draft modal uses. Open tabs follow the request.
 - 🔎 **Search** across request names, URLs, methods, and folder names (⌘K to focus)
 - 📤 **Export** all collections as **JSON** or **YAML**
 - 📥 **Import** JSON, YAML, or **Postman Collection v2.1** files
@@ -265,7 +266,7 @@ Type in the **🔎 Search** box in the sidebar. It filters by request name, URL,
 - **Double-click a request** in the sidebar → Inline rename
 - **Esc** during rename → Cancel; **Enter** → Save
 - **Right-click a tab** → Save to folder / Duplicate / Pin / Close / Close others / Close all
-- **Right-click a request** → Rename / Duplicate / Delete
+- **Right-click a request** → Rename / Duplicate / Move to… / Delete
 - **Right-click a collection / folder** → Rename / Add subfolder / Export / Delete
 
 ---

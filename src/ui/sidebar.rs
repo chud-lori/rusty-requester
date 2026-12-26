@@ -639,6 +639,7 @@ impl ApiClient {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut to_delete: Option<String> = None;
             let mut to_duplicate: Option<String> = None;
+            let mut to_move: Option<String> = None;
             for (i, req) in folder.requests.iter().enumerate() {
                 if searching
                     && !request_matches(req, &query)
@@ -654,10 +655,8 @@ impl ApiClient {
                 let is_renaming = !self.rename_in_tab
                     && self.renaming_request_id.as_deref() == Some(req.id.as_str());
 
-                // Compact Postman-style row — also a drag source +
-                // drop target for in-folder reordering. Cross-folder
-                // drag isn't supported yet (would need extra path
-                // matching + fallback if dropped in dead space).
+                // Compact row, also a drag source and drop target for
+                // reordering inside this folder. "Move to…" handles other folders.
                 // While the row is being renamed the row itself must NOT
                 // sense clicks/drags: it sits under the rename TextEdit and
                 // any click landing on the parts of the row the TextEdit
@@ -855,6 +854,12 @@ impl ApiClient {
                             to_duplicate = Some(req_id_for_menu.clone());
                             ui.close();
                         }
+                        if menu_item(ui, egui_phosphor::regular::FOLDER_SIMPLE, "Move to…")
+                            .clicked()
+                        {
+                            to_move = Some(req_id_for_menu.clone());
+                            ui.close();
+                        }
                         ui.separator();
                         if menu_item_danger(ui, egui_phosphor::regular::TRASH, "Delete").clicked() {
                             to_delete = Some(req_id_for_menu.clone());
@@ -882,6 +887,10 @@ impl ApiClient {
                     self.open_request(p, new_id);
                     self.show_toast("Request duplicated");
                 }
+            }
+
+            if let Some(move_id) = to_move {
+                self.begin_move_request(move_id, path.clone());
             }
 
             if let Some(del_id) = to_delete {
