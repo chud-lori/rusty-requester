@@ -76,6 +76,16 @@ upgrades read old files cleanly.
 - Clicking a History entry opens its method and URL in a new tab, and
   each entry shows how long ago it was sent. (#132)
 
+### Docs
+- The Quickstart starts with the sample workspace. `docs/FEATURES.md` no
+  longer says the app builds for Windows; release builds cover macOS and
+  Linux x86_64, and Windows builds from source only. ⌘P is called the
+  request finder everywhere. The readme note about removed comparison
+  figures moved here: earlier readmes carried a table of download sizes,
+  idle RAM, cold-start times and npm dependency counts for other API
+  clients, none with a recorded source, so it was removed. It can come back
+  if the figures are measured with the method attached. (#133)
+
 ## [0.30.3] — 2026-12-08
 
 ### Fixed

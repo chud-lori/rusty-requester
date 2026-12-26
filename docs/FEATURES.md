@@ -9,7 +9,7 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 - 🚀 **Truly native** — Rust + `egui`, no Electron, no Chromium
 - 💾 **Fully offline** — app data stays local; collections can also be exported as reviewable `.rr` files for Git, with no cloud account or telemetry
 - 🎨 **Dark / Light / Postman themes** — rust-orange / amber accents on either a deep Monokai-style dark canvas *(v0.1)* or a GitHub-ish near-white canvas *(v0.14)*; plus a **Postman** theme (pure-white canvas, warm-gray sidebar chrome, Postman-blue accent) *(v0.18)*. All three themes use Inter as the UI font. Toggle in Settings, preview immediately, and persist only when Save is pressed. Syntax-highlighted response body adapts: Monokai on dark, dark-on-paper on the paper themes.
-- 🍎 Builds for Apple Silicon, Intel Mac, Linux, and Windows
+- 🍎 Release builds for Apple Silicon, Intel Mac and Linux x86_64. Windows builds from source only; no Windows build is published
 - 🪟 **Native macOS title-bar integration** — traffic-light buttons float over the app content (no dark stub strip above the workspace).
 
 ## Request building
@@ -96,10 +96,10 @@ Full feature catalog for Rusty Requester. For a quick pitch see the
 - 🎛 **Settings modal** *(v0.3)* — request timeout, max body size cap (50 MB default; truncates with banner), proxy URL, TLS verification toggle. All persisted to disk.
 - 🎨 **Theme preview before save** — Settings applies the selected theme immediately for preview, then commits or discards it with Save / Cancel.
 - 🔌 **Reused HTTP client + tokio runtime** *(v0.3 / v0.5)* — no per-request connection-pool / runtime spinup; faster repeated sends.
-- ⌨️ **⌘P command palette** *(v0.5)* — fuzzy-find any request across every collection, ↑↓ navigate, Enter to open
+- ⌨️ **⌘P request finder** *(v0.5)* — fuzzy-find any request across every collection, ↑↓ navigate, Enter to open
 - ⌨️ **⇧⌘P actions palette** *(v0.11)* — fuzzy-find an app **action** (New request, Duplicate tab, Toggle snippet panel, Copy as cURL, Open environments, Clear history, …). Fully discoverable — open the palette and start typing.
 - ⌨️ **↑ / ↓ arrow nav** — step through every request across every collection when nothing's focused; wraps at both ends
-- ⌨️ Standard shortcuts: **⌘⏎** Send · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌘K** Focus search · **⌘S** Save draft · **⌘P** Command palette · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
+- ⌨️ Standard shortcuts: **⌘⏎** Send · **⌘N** New request · **⌘W** Close tab · **⌘D** Duplicate tab · **⌘K** Focus search · **⌘S** Save draft · **⌘P** Request finder · **⇧⌘P** Actions palette · **F2** Rename · **Esc** Dismiss modals
 - 🍎 **Native macOS NSMenu bar** *(v0.3)* — (Rusty Requester · File · View · Request · Help) via `muda`; in-window menu on Linux
 - 🎨 **Phosphor icon font** *(v0.9)* — 1,200+ tintable icons rendered as font glyphs; crisp at every DPI, zero image assets to ship
 - ℹ **Help → About** opens a custom modal with creator credit + Contribute / Report-issue links
@@ -258,7 +258,7 @@ Type in the **🔎 Search** box in the sidebar. It filters by request name, URL,
 - **⌘/Ctrl + W** → Close active tab (skips pinned; prompts to save on unsaved drafts)
 - **⌘/Ctrl + D** → Duplicate active tab
 - **⌘/Ctrl + K** → Focus the sidebar search
-- **⌘/Ctrl + P** → Command palette (fuzzy request finder)
+- **⌘/Ctrl + P** → Request finder (fuzzy-find any request)
 - **⇧⌘/Ctrl⇧ + P** → Actions palette (fuzzy app-action finder — type to see every available action)
 - **⌘/Ctrl + S** → Save current draft to a folder
 - **↑ / ↓** → Arrow-nav through every request (when no modal or text field is focused)
@@ -330,7 +330,7 @@ Workflow
 - [x] Subfolders; collection overview page; inline folder `+`/`⋯` toolbar; duplicate folder recursively; save-draft folder picker with inline "New folder"
 - [x] Drag-to-reorder requests within a folder
 - [x] Search across requests, URLs, methods, folder names (⌘K)
-- [x] **⌘P command palette** — fuzzy-find any request and jump
+- [x] **⌘P request finder** — fuzzy-find any request and jump
 - [x] **↑/↓ arrow navigation** through every request in the sidebar
 
 Response viewing
